@@ -4,6 +4,9 @@
 "setting.dim" = "合盖时关闭背光";
 "setting.dimDetail" = "开盖后恢复原亮度。";
 "setting.dimHelp" = "开启防止休眠时，合盖会将内建屏幕亮度调为零。";
+"setting.external" = "合盖时熄灭外接屏幕";
+"setting.externalHelp" = "同时开启「合盖时关闭背光」后生效。";
+"external.sleepError" = "macOS 未能让外接屏幕息屏。";
 "timer.sinceEnabled" = "距上次开启";
 "timer.lastScreenOff" = "上次熄屏时长";
 "timer.currentScreenOff" = "本次熄屏时长";

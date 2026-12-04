@@ -4,6 +4,9 @@
 "setting.dim" = "Dim display when lid closes";
 "setting.dimDetail" = "Restore brightness when the lid opens.";
 "setting.dimHelp" = "While Keep Mac awake is on, set the built-in display to zero brightness when the lid closes.";
+"setting.external" = "Sleep external displays on lid close";
+"setting.externalHelp" = "Applies when “Dim display when lid closes” is also on.";
+"external.sleepError" = "macOS couldn’t put the external displays to sleep.";
 "timer.sinceEnabled" = "Since last enabled";
 "timer.lastScreenOff" = "Last screen-off duration";
 "timer.currentScreenOff" = "Screen off for";

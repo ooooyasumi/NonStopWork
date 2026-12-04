@@ -49,6 +49,15 @@ protocol PanelBrightness {
     func write(_ value: Float) -> Bool
 }
 
+func onlineDisplayIDs() -> [CGDirectDisplayID]? {
+    var count: UInt32 = 0
+    guard CGGetOnlineDisplayList(0, nil, &count) == .success else { return nil }
+    guard count > 0 else { return [] }
+    var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return nil }
+    return Array(ids.prefix(Int(count)))
+}
+
 final class BuiltInPanel: PanelBrightness {
     private typealias Get = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     private typealias Set = @convention(c) (CGDirectDisplayID, Float) -> Int32
@@ -72,11 +81,8 @@ final class BuiltInPanel: PanelBrightness {
     }
 
     private func displayID() -> CGDirectDisplayID? {
-        var count: UInt32 = 0
-        guard CGGetOnlineDisplayList(0, nil, &count) == .success else { return nil }
-        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        if count > 0, CGGetOnlineDisplayList(count, &ids, &count) == .success,
-           let id = ids.prefix(Int(count)).first(where: { CGDisplayIsBuiltin($0) != 0 }) {
+        guard let ids = onlineDisplayIDs() else { return nil }
+        if let id = ids.first(where: { CGDisplayIsBuiltin($0) != 0 }) {
             lastBuiltIn = id
             return id
         }

@@ -16,6 +16,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let dimSwitch = AwakeSwitch()
     private let dimTitle = NSTextField(labelWithString: tr("setting.dim"))
     private let dimDetail = NSTextField(labelWithString: tr("setting.dimDetail"))
+    private let externalSwitch = AwakeSwitch()
+    private let externalTitle = NSTextField(labelWithString: tr("setting.external"))
+    private lazy var externalRow = row(symbol: "display", title: externalTitle, detail: nil, control: externalSwitch)
+    private lazy var externalHeight = externalRow.heightAnchor.constraint(equalToConstant: 0)
     private var clockTimer: Timer?
     private var progressDelay: Task<Void, Never>?
     var onClose: (() -> Void)?
@@ -94,6 +98,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             powerProgress.centerYAnchor.constraint(equalTo: powerSwitch.centerYAnchor)
         ])
         let lower = row(symbol: "macbook", title: dimTitle, detail: dimDetail, control: dimSwitch)
+        let externalRule = NSBox()
+        externalRule.boxType = .separator
+        externalRule.translatesAutoresizingMaskIntoConstraints = false
+        externalRow.addSubview(externalRule)
         powerSwitch.target = self
         powerSwitch.action = #selector(togglePower)
         powerSwitch.identifier = .init("keepAwake")
@@ -104,6 +112,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         dimSwitch.identifier = .init("dimOnClose")
         dimSwitch.setAccessibilityLabel(tr("setting.dim"))
         dimSwitch.setAccessibilityHelp(tr("setting.dimDetail"))
+        externalSwitch.target = self
+        externalSwitch.action = #selector(toggleExternal)
+        externalSwitch.identifier = .init("sleepExternalOnClose")
+        externalSwitch.setAccessibilityLabel(tr("setting.external"))
+        externalSwitch.setAccessibilityHelp(tr("setting.externalHelp"))
+        externalSwitch.toolTip = tr("setting.externalHelp")
         retry.bezelStyle = .rounded
         retry.controlSize = .small
         retry.target = self
@@ -112,7 +126,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         status.maximumNumberOfLines = 0
         status.setAccessibilityRole(.staticText)
 
-        for view in [header, panel, timers, awakeInterruption, screenInterruption, rule, upper, lower, status, retry] {
+        for view in [header, panel, timers, awakeInterruption, screenInterruption, rule, upper, lower, externalRow, status, retry] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -143,9 +157,16 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             lower.trailingAnchor.constraint(equalTo: upper.trailingAnchor),
             lower.topAnchor.constraint(equalTo: rule.bottomAnchor, constant: 3),
             lower.heightAnchor.constraint(equalToConstant: 52),
+            externalRow.leadingAnchor.constraint(equalTo: lower.leadingAnchor),
+            externalRow.trailingAnchor.constraint(equalTo: lower.trailingAnchor),
+            externalRow.topAnchor.constraint(equalTo: lower.bottomAnchor),
+            externalHeight,
+            externalRule.leadingAnchor.constraint(equalTo: rule.leadingAnchor),
+            externalRule.trailingAnchor.constraint(equalTo: rule.trailingAnchor),
+            externalRule.topAnchor.constraint(equalTo: externalRow.topAnchor),
             status.leadingAnchor.constraint(equalTo: upper.leadingAnchor),
             status.trailingAnchor.constraint(equalTo: upper.trailingAnchor),
-            status.topAnchor.constraint(equalTo: lower.bottomAnchor, constant: 8),
+            status.topAnchor.constraint(equalTo: externalRow.bottomAnchor, constant: 8),
             retry.leadingAnchor.constraint(equalTo: status.leadingAnchor),
             retry.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 5)
         ])
@@ -268,20 +289,26 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             dimDetail.textColor = dimSwitch.isEnabled ? SettingsPalette.secondary : SettingsPalette.muted
         }
         powerSwitch.show(on: session.powerSwitchOn)
-        dimSwitch.show(on: session.autoDim)
+        dimSwitch.show(on: session.powerSwitchOn && session.autoDim)
+        let rowHeight: CGFloat = session.external.hasDisplay ? 44 : 0
+        let topologyChanged = externalHeight.constant != rowHeight
+        externalRow.isHidden = !session.external.hasDisplay
+        if topologyChanged { externalHeight.constant = rowHeight }
+        externalSwitch.isEnabled = session.canToggleExternal
+        externalTitle.textColor = externalSwitch.isEnabled ? SettingsPalette.text : SettingsPalette.muted
+        externalSwitch.show(on: session.powerSwitchOn && session.sleepExternal)
         let help = session.dimming.hasLid ? tr("setting.dimHelp") : tr("brightness.noLid")
         if dimSwitch.toolTip != help { dimSwitch.toolTip = help }
         showProgressIfNeeded(window?.isVisible == true && (phase == .starting || phase == .stopping))
         refreshTimers()
 
-        let message = phase == .recovering ? tr("power.restoring") : session.issue ?? session.dimming.issue
+        let message = phase == .recovering ? tr("power.restoring") : session.issue ?? session.dimming.issue ?? session.external.issue
         let hideRetry = phase != .needsRecovery
-        guard status.stringValue != (message ?? "") || status.isHidden != (message == nil)
+        guard topologyChanged || status.stringValue != (message ?? "") || status.isHidden != (message == nil)
                 || retry.isHidden != hideRetry else { return }
         status.stringValue = message ?? ""
         status.isHidden = message == nil
-        status.textColor = phase == .needsRecovery || session.issue != nil || session.dimming.issue != nil
-            ? .systemRed : .secondaryLabelColor
+        status.textColor = phase == .recovering ? .secondaryLabelColor : .systemRed
         retry.isHidden = hideRetry
         resizeForMessage(message)
     }
@@ -301,7 +328,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     private func resizeForMessage(_ message: String?) {
         guard let window else { return }
-        var height = Self.baseHeight
+        var height = Self.baseHeight + externalHeight.constant
         if let message {
             let bounds = (message as NSString).boundingRect(
                 with: NSSize(width: Self.width - 2 * Self.inset, height: .greatestFiniteMagnitude),
@@ -371,6 +398,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     @objc func toggleDimming(_ sender: Any?) {
         let enabled = (sender as? NSSwitch).map { $0.state == .on } ?? !session.autoDim
         session.setAutoDim(enabled)
+    }
+    @objc func toggleExternal(_ sender: Any?) {
+        let enabled = (sender as? NSSwitch).map { $0.state == .on } ?? !session.sleepExternal
+        session.setSleepExternal(enabled)
     }
     @objc private func retryRecovery() { Task { await session.recover() } }
 }

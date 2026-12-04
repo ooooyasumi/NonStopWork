@@ -119,8 +119,8 @@ final class Caffeinate: IdleAssertion {
         if child?.isRunning == true { return }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
-        // -i holds idle system sleep, -d holds display sleep, -w ties both to this app.
-        process.arguments = ["-i", "-d", "-w", String(ProcessInfo.processInfo.processIdentifier)]
+        // Keep the system assertion independent of the display's sleep/wake policy.
+        process.arguments = ["-i", "-w", String(ProcessInfo.processInfo.processIdentifier)]
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice

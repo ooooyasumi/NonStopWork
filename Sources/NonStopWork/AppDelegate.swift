@@ -62,8 +62,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         power.isEnabled = session.canTogglePower
         let dim = menu.addItem(withTitle: tr("setting.dim"), action: #selector(SettingsWindow.toggleDimming), keyEquivalent: "")
         dim.target = settings
-        dim.state = session.autoDim ? .on : .off
+        dim.state = session.powerSwitchOn && session.autoDim ? .on : .off
         dim.isEnabled = session.canToggleDim
+        if session.external.hasDisplay {
+            let external = menu.addItem(withTitle: tr("setting.external"), action: #selector(SettingsWindow.toggleExternal), keyEquivalent: "")
+            external.target = settings
+            external.state = session.powerSwitchOn && session.sleepExternal ? .on : .off
+            external.isEnabled = session.canToggleExternal
+        }
         menu.addItem(.separator())
         addSettingsAndQuit(to: menu)
         return menu
