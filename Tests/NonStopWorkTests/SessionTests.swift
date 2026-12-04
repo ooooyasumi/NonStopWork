@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import NonStopWork
@@ -33,10 +34,10 @@ private final class TestAssertion: IdleAssertion {
 }
 
 @MainActor
-private final class TestLid: LidSensing {
-    var onChange: (() -> Void)?
+final class TestLid: LidSensing {
+    let changes = PassthroughSubject<Void, Never>()
     var isClosed: Bool? = false {
-        didSet { onChange?() }
+        didSet { changes.send(()) }
     }
 }
 
@@ -65,7 +66,7 @@ private final class Rig {
     var now: TimeInterval = 100
     lazy var dimming = LidDimming(lid: lid, panel: panel, defaults: defaults)
     lazy var session = Session(power: power, assertion: assertion, dimming: dimming, defaults: defaults,
-                               uptime: { [unowned self] in self.now })
+                               now: { [unowned self] in Date(timeIntervalSinceReferenceDate: self.now) })
     init() { defaults = UserDefaults(suiteName: domain)! }
     deinit { defaults.removePersistentDomain(forName: domain) }
 }
@@ -80,19 +81,28 @@ struct SessionTests {
         #expect(throws: PowerError.self) { try MacPowerSettings.parseSleepDisabled("unavailable") }
     }
 
-    @Test func timerRunsInBackgroundFreezesAndResets() async {
+    @Test func elapsedSinceLastEnableContinuesWhenOffAndAcrossRelaunch() async {
         let r = Rig()
+        r.defaults.set(795, forKey: "lastDuration") // Older builds stored only the length of a finished session.
+        #expect(r.session.secondsSinceEnabled == nil)
         await r.session.start()
         #expect(r.session.isRunning && r.assertion.running && r.power.disabled)
         r.now += 101 * 3600 + 62
-        #expect(Session.formatted(r.session.elapsed) == "101:01:02")
+        #expect(r.session.secondsSinceEnabled.map(Session.formatted) == "101:01:02")
         #expect(await r.session.stop())
         r.now += 100
-        #expect(r.session.elapsed == 101 * 3600 + 62)
+        #expect(r.session.secondsSinceEnabled == 101 * 3600 + 162)
         #expect(!r.assertion.running && !r.power.disabled)
         #expect(r.power.writes == [true, false])
-        await r.session.start()
-        #expect(r.session.elapsed == 0)
+        let next = Session(power: r.power, assertion: r.assertion, dimming: r.dimming, defaults: r.defaults,
+                           now: { Date(timeIntervalSinceReferenceDate: r.now) })
+        #expect(!next.isRunning && next.secondsSinceEnabled == r.session.secondsSinceEnabled)
+        r.power.refuse = true
+        await next.start()
+        #expect(next.secondsSinceEnabled == 101 * 3600 + 162)
+        r.power.refuse = false
+        await next.start()
+        #expect(next.secondsSinceEnabled == 0)
     }
 
     @Test func quitRestoresPriorSettingAndExplicitOffAllowsSleep() async {
@@ -168,12 +178,13 @@ struct SessionTests {
         r.power.pause = true
         let start = Task { await r.session.start() }
         while r.power.waiting == nil { await Task.yield() }
+        r.now += 31
         await r.session.start()
         #expect(await !r.session.stop())
         #expect(r.power.writes == [true] && r.session.phase == .starting)
         r.power.waiting?.resume()
         await start.value
-        #expect(r.session.phase == .on)
+        #expect(r.session.phase == .on && r.session.secondsSinceEnabled == 31)
     }
 
     @Test func replacesUnexpectedlyLostCaffeinate() async {

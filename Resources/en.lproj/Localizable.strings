@@ -4,9 +4,12 @@
 "setting.dim" = "Dim display when lid closes";
 "setting.dimDetail" = "Restore brightness when the lid opens.";
 "setting.dimHelp" = "While Keep Mac awake is on, set the built-in display to zero brightness when the lid closes.";
-"timer.current" = "Session time";
-"timer.last" = "Last session";
-"timer.accessibility" = "Session time in hours, minutes and seconds";
+"timer.sinceEnabled" = "Since last enabled";
+"timer.lastScreenOff" = "Last screen-off duration";
+"timer.currentScreenOff" = "Screen off for";
+"timer.enableHelp" = "Time since the last click that turned on Keep Mac awake.";
+"timer.screenHelp" = "Time from lid close or display sleep until the lid is open and the display is awake.";
+"timer.noRecord" = "No recording yet";
 "status.on" = "NonStopWork · Keeping Mac awake";
 "status.off" = "NonStopWork · Off";
 "action.settings" = "Settings…";

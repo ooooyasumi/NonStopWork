@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 @MainActor
@@ -10,6 +11,7 @@ final class LidDimming {
     private var dimmed = false
     private var lastOpenLevel: Float?
     private var timer: Timer?
+    private var lidObservation: AnyCancellable?
     private(set) var issue: String? {
         didSet { if issue != oldValue { onChange?() } }
     }
@@ -30,7 +32,7 @@ final class LidDimming {
         self.lid = lid
         self.panel = panel
         self.defaults = defaults
-        lid.onChange = { [weak self] in self?.reconcile() }
+        lidObservation = lid.changes.sink { [weak self] in self?.reconcile() }
     }
 
     func setEnabled(_ enabled: Bool) {

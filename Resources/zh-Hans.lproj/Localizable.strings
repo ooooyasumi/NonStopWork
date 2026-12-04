@@ -4,9 +4,12 @@
 "setting.dim" = "合盖时关闭背光";
 "setting.dimDetail" = "开盖后恢复原亮度。";
 "setting.dimHelp" = "开启防止休眠时，合盖会将内建屏幕亮度调为零。";
-"timer.current" = "本次运行";
-"timer.last" = "上次运行";
-"timer.accessibility" = "运行时长，按小时、分钟、秒显示";
+"timer.sinceEnabled" = "距上次开启";
+"timer.lastScreenOff" = "上次熄屏时长";
+"timer.currentScreenOff" = "本次熄屏时长";
+"timer.enableHelp" = "从上一次成功开启防止休眠的点击时刻起算。";
+"timer.screenHelp" = "从合盖或系统熄屏开始，开盖且屏幕亮起后保留时长。";
+"timer.noRecord" = "暂无记录";
 "status.on" = "无止境 · 防止休眠已开启";
 "status.off" = "无止境 · 防止休眠已关闭";
 "action.settings" = "设置…";

@@ -8,32 +8,31 @@ final class Session {
     private let assertion: IdleAssertion
     let dimming: LidDimming
     private let defaults: UserDefaults
-    private let uptime: () -> TimeInterval
+    private let now: () -> Date
     private var originalSleepDisabled = false
-    private var startedAt: TimeInterval?
+    private(set) var lastEnabledAt: Date?
     private var lastHelperRestart: TimeInterval?
     private(set) var phase: Phase = .off
     private(set) var issue: String?
     var onChange: (() -> Void)?
 
     init(power: PowerSettings, assertion: IdleAssertion, dimming: LidDimming,
-         defaults: UserDefaults, uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+         defaults: UserDefaults, now: @escaping () -> Date = Date.init) {
         self.power = power
         self.assertion = assertion
         self.dimming = dimming
         self.defaults = defaults
-        self.uptime = uptime
+        self.now = now
+        lastEnabledAt = defaults.object(forKey: "lastEnabledAt") as? Date
         assertion.onUnexpectedExit = { [weak self] in self?.replaceLostAssertion() }
         dimming.onChange = { [weak self] in self?.onChange?() }
         if recoveryTarget != nil { phase = .needsRecovery }
     }
 
-    var isRunning: Bool { startedAt != nil }
+    var isRunning: Bool { phase == .on || phase == .stopping }
     var autoDim: Bool { defaults.bool(forKey: "autoDimOnClose") }
-    var hasLastDuration: Bool { defaults.object(forKey: "lastDuration") != nil }
-    var elapsed: Int {
-        let seconds = startedAt.map { uptime() - $0 } ?? defaults.double(forKey: "lastDuration")
-        return Int(max(0, seconds))
+    var secondsSinceEnabled: Int? {
+        lastEnabledAt.map { Int(max(0, now().timeIntervalSince($0))) }
     }
     static func formatted(_ total: Int) -> String {
         String(format: "%02ld:%02ld:%02ld", total / 3600, total / 60 % 60, total % 60)
@@ -76,6 +75,7 @@ final class Session {
 
     func start() async {
         guard phase == .off else { return }
+        let clickedAt = now()
         change(.starting)
         do {
             originalSleepDisabled = try await power.sleepDisabled()
@@ -87,7 +87,10 @@ final class Session {
             }
             // The child may have exited while the authorization sheet was open.
             try assertion.start()
-            startedAt = uptime()
+            // Count from the click, even if authorization took time. A cancelled
+            // or failed attempt must leave the previous successful click intact.
+            defaults.set(clickedAt, forKey: "lastEnabledAt")
+            lastEnabledAt = clickedAt
             lastHelperRestart = nil
             change(.on)
             dimming.setEnabled(autoDim)
@@ -125,8 +128,6 @@ final class Session {
             }
             // A failure during verification can follow a successful system write.
         }
-        defaults.set(elapsed, forKey: "lastDuration")
-        startedAt = nil
         assertion.stop()
         recoveryTarget = nil
         change(.off)
@@ -146,7 +147,7 @@ final class Session {
 
     private func replaceLostAssertion() {
         guard phase == .on else { return }
-        let now = uptime()
+        let now = ProcessInfo.processInfo.systemUptime
         // Surface repeated failures instead of spawning a tight restart loop.
         if let lastHelperRestart, now - lastHelperRestart < 10 {
             change(.on, issue: PowerError.helperStopped.localizedDescription)

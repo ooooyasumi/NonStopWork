@@ -4,9 +4,10 @@
 
 ## 使用
 
-- 打开应用后，在设置窗口开启「防止休眠」。运行时间从开启成功时开始累计，关闭后保留本次时长，下次开启重新计时。
+- 「距上次开启」从最近一次成功开启「防止休眠」的点击时刻起算。关掉开关或重启应用后继续累计，下次成功开启时重新计时。
+- 「本次熄屏时长」从合盖或系统熄屏开始。开盖且屏幕亮起后，窗口保留这一次完整的熄屏时长。两个计时器均按小时、分钟、秒显示，首次记录前显示双短横线占位。
 - 开启「合盖时关闭背光」，MacBook 合盖后会将内建屏幕的亮度设为零，开盖后恢复合盖前的亮度。应用会记住这个选项。
-- 关闭窗口会收起 Dock 图标。菜单栏的 ∞ 表示正在防止休眠，圆圈中的暂停符号表示已关闭。单击图标打开设置，右键可以切换功能或退出。
+- 关闭窗口会收起 Dock 图标。菜单栏的 ∞ 表示正在防止休眠，带斜杠的 ∞ 表示已关闭。单击图标打开设置，右键可以切换功能或退出。
 
 ## 电源与亮度
 
@@ -25,7 +26,7 @@
 sudo /bin/rm "/private/etc/sudoers.d/nonstopwork-$(/usr/bin/id -u)"
 ~~~
 
-**caffeinate** 的系统和显示器防空闲休眠请求都绑定到应用进程。设置窗口隐藏时计时继续，时长使用系统单调时钟计算。[Apple 的 caffeinate 手册](https://github.com/apple-oss-distributions/PowerManagement/blob/main/caffeinate/caffeinate.8)
+**caffeinate** 的系统和显示器防空闲休眠请求都绑定到应用进程。窗口隐藏时继续记录开合盖和显示器睡眠事件，熄屏时长包含电脑休眠的时间。[Apple 的 caffeinate 手册](https://github.com/apple-oss-distributions/PowerManagement/blob/main/caffeinate/caffeinate.8)
 
 合盖状态来自 IOKit 的 IOPMrootDomain。应用按 CoreGraphics 的内建显示器标记选择屏幕，通过动态加载的 DisplayServices 读写亮度。这个私有接口的可用性取决于 macOS 和显示器。面板重新上线后会重试待恢复的亮度。[Apple 的 IOPM 定义](https://github.com/apple/darwin-xnu/blob/main/iokit/IOKit/pwr_mgt/IOPM.h) · [DisplayServices 接口用例](https://github.com/nriley/brightness/blob/master/brightness.c)
 

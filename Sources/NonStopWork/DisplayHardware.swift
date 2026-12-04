@@ -1,3 +1,4 @@
+import Combine
 import CoreGraphics
 import Darwin
 import Foundation
@@ -6,12 +7,12 @@ import IOKit
 @MainActor
 protocol LidSensing: AnyObject {
     var isClosed: Bool? { get }
-    var onChange: (() -> Void)? { get set }
+    var changes: PassthroughSubject<Void, Never> { get }
 }
 
 @MainActor
 final class MacLid: LidSensing {
-    var onChange: (() -> Void)?
+    let changes = PassthroughSubject<Void, Never>()
     private let root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
     private var port: IONotificationPortRef?
     private var notification: io_object_t = 0
@@ -31,7 +32,7 @@ final class MacLid: LidSensing {
             // The notification port delivers on the main queue. Read the current lid
             // property so delayed or coalesced messages cannot replay stale edges.
             MainActor.assumeIsolated {
-                Unmanaged<MacLid>.fromOpaque(context).takeUnretainedValue().onChange?()
+                Unmanaged<MacLid>.fromOpaque(context).takeUnretainedValue().changes.send(())
             }
         }, Unmanaged.passUnretained(self).toOpaque(), &notification)
     }

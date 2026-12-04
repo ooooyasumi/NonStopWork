@@ -9,9 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var preparingQuit = false
     private var systemAwaitingReply = false
 
-    init(session: Session) {
+    init(session: Session, screenTimer: ScreenOffTimer) {
         self.session = session
-        settings = SettingsWindow(session: session)
+        settings = SettingsWindow(session: session, screenTimer: screenTimer)
         super.init()
     }
 
@@ -32,11 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func refresh() {
-        let symbol = session.isRunning ? "infinity" : "pause.circle"
         let description = tr(session.isRunning ? "status.on" : "status.off")
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: description)
-        image?.isTemplate = true
-        item?.button?.image = image
+        item?.button?.image = session.isRunning ? StatusIcon.on : StatusIcon.off
         item?.button?.toolTip = description
         item?.button?.setAccessibilityLabel(description)
         settings.refresh()
