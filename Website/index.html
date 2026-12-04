@@ -6,15 +6,16 @@
   <meta name="theme-color" content="#000000">
   <meta name="description" content="无止境是一款 macOS 菜单栏工具。让 Mac 合盖后继续运行后台任务，开盖时恢复屏幕亮度。">
   <title>无止境 NonStopWork · Mac 合盖防休眠</title>
-  <link rel="icon" href="./assets/icon.png?v=7">
+  <link rel="icon" type="image/png" sizes="160x160" href="./assets/icon.png?v=9">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="./assets/app-icon.svg">
   <link rel="preload" as="image" href="./assets/macbook-pro-front-2x.jpg">
-  <link rel="stylesheet" href="./site.css?v=poster">
+  <link rel="stylesheet" href="./site.css?v=9">
 </head>
 <body id="top">
   <header class="masthead">
     <nav class="frame nav" aria-label="主导航">
       <a class="wordmark" href="#top" aria-label="无止境 NonStopWork 首页">
-        <img src="./assets/icon.png?v=7" alt="" width="38" height="38">
+        <img src="./assets/app-icon.svg" alt="" width="38" height="38">
         <span lang="en">NonStopWork</span>
       </a>
       <div class="nav-links">
@@ -53,10 +54,7 @@
       </div>
       <div class="frame hero-caption">
         <p class="purpose">合上 Mac，后台任务照常运行。</p>
-        <div class="hero-action">
-          <a class="download" href="./downloads/NonStopWork-macOS.zip" download>下载 macOS 版</a>
-          <p class="requirements">macOS 13 或更新版本 · Apple 芯片与 Intel</p>
-        </div>
+        <a class="download" href="./downloads/NonStopWork-macOS.zip?v=9" download>下载 macOS 版</a>
       </div>
     </section>
 
@@ -71,18 +69,22 @@
         </details>
       </div>
       <figure class="settings">
-        <img src="./assets/settings.webp?v=8" width="784" height="604" loading="lazy" alt="无止境的设置窗口，两个开关均已开启，顶部并排显示运行与熄屏时长">
+        <img src="./assets/settings.webp?v=9" width="784" height="604" loading="lazy" alt="无止境的设置窗口，两个开关均已开启，顶部并排显示运行与熄屏时长">
       </figure>
     </section>
 
     <section class="frame installation" id="install" aria-labelledby="install-title">
       <h2 id="install-title">安装</h2>
-      <div>
-        <p><a href="./downloads/NonStopWork-macOS.zip" download>下载并解压</a>，将 NonStopWork 拖入「应用程序」。</p>
+      <div class="install-notes">
+        <p>解压下载包，将 NonStopWork 拖入「应用程序」。</p>
         <details>
           <summary>首次授权与签名</summary>
           <p>第一次更改休眠设置时，macOS 会要求管理员授权。之后切换开关可以直接生效。当前下载包使用本地签名，尚未经过 Apple 公证。</p>
         </details>
+      </div>
+      <div class="download-footer">
+        <a class="download download-large" href="./downloads/NonStopWork-macOS.zip?v=9" download aria-describedby="requirements">下载 macOS 版</a>
+        <p id="requirements" class="requirements">macOS 13 或更新版本 · Apple 芯片与 Intel</p>
       </div>
     </section>
   </main>

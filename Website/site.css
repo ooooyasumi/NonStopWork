@@ -98,7 +98,6 @@ a:focus-visible, summary:focus-visible {
   line-height: 1.5;
   letter-spacing: -.025em;
 }
-.hero-action { text-align: right; }
 .download {
   display: inline-flex;
   align-items: center;
@@ -114,12 +113,6 @@ a:focus-visible, summary:focus-visible {
   text-decoration: none;
 }
 .download:focus-visible { outline-color: white; }
-.requirements {
-  margin-top: .55rem;
-  color: #cbcbcd;
-  font-size: .8125rem;
-  line-height: 1.6;
-}
 
 .usage, .installation {
   display: grid;
@@ -139,7 +132,7 @@ h2 {
   font-weight: 570;
   letter-spacing: -.05em;
 }
-.usage-copy > p, .installation > div > p, details p {
+.usage-copy > p, .install-notes > p, details p {
   max-width: 31em;
   color: #48494d;
   line-height: 1.85;
@@ -176,11 +169,33 @@ details p { margin: .15rem 0 .55rem; }
   border-top: 1px solid #d2d2d1;
 }
 .installation h2 { font-size: clamp(1.55rem, 2.25vw, 2rem); }
-.installation a { text-decoration-thickness: 1px; text-underline-offset: .2em; }
+.download-footer {
+  grid-column: 1 / -1;
+  margin-top: clamp(2.5rem, 6vw, 5rem);
+  text-align: center;
+}
+.download-large {
+  width: min(100%, 28rem);
+  min-height: 4.75rem;
+  padding: 1rem 2rem;
+  border-radius: 1.1rem;
+  background: #202123;
+  color: #fff;
+  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  font-weight: 600;
+}
+.download-large:focus-visible { outline-color: #202123; }
+.requirements {
+  margin-top: .8rem;
+  color: #5c5d62;
+  font-size: .875rem;
+  line-height: 1.6;
+}
 @media (hover: hover) {
   .nav-links a:hover { color: #fff; text-decoration: underline; text-underline-offset: .3em; }
   .download:hover { background: #dfdfe1; }
-  summary:hover, .installation a:hover { color: #111; }
+  .download-large:hover { background: #393a3d; }
+  summary:hover { color: #111; }
 }
 
 @media (min-width: 641px) and (max-width: 920px) {
@@ -210,7 +225,6 @@ details p { margin: .15rem 0 .55rem; }
     margin-top: 1.4rem;
     text-align: center;
   }
-  .hero-action { text-align: center; }
 }
 @media (max-width: 365px) {
   .frame { width: calc(100% - 2.25rem); }
