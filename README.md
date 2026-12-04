@@ -10,7 +10,20 @@
 
 ## 电源与亮度
 
-开启时，应用确保系统设置为 **pmset -a disablesleep 1**，并运行 **caffeinate -i -d -w PID**。手动关闭主开关会将 **disablesleep** 设为 **0**。直接退出时，应用会撤销本次会话对休眠设置的更改。修改系统设置时由 macOS 请求管理员授权。
+开启时，应用确保系统设置为 **pmset -a disablesleep 1**，并运行 **caffeinate -i -d -w PID**。手动关闭主开关会将 **disablesleep** 设为 **0**。直接退出时，应用会撤销本次会话对休眠设置的更改。
+
+首次需要写入休眠设置时，macOS 会请求一次管理员授权。应用会为当前账户安装一条 sudoers 规则，只允许免密执行两条带固定参数的命令。此后切换、退出、重新打开应用及重启 Mac 都可复用授权。同一账户下的其他程序也可以调用这两条命令。
+
+~~~sh
+/usr/bin/pmset -a disablesleep 0
+/usr/bin/pmset -a disablesleep 1
+~~~
+
+授权文件独立于应用，删除应用后仍会保留。如需撤销，退出应用后在终端运行以下命令。
+
+~~~sh
+sudo /bin/rm "/private/etc/sudoers.d/nonstopwork-$(/usr/bin/id -u)"
+~~~
 
 **caffeinate** 的系统和显示器防空闲休眠请求都绑定到应用进程。设置窗口隐藏时计时继续，时长使用系统单调时钟计算。[Apple 的 caffeinate 手册](https://github.com/apple-oss-distributions/PowerManagement/blob/main/caffeinate/caffeinate.8)
 

@@ -1,6 +1,6 @@
 "app.name" = "NonStopWork";
 "setting.awake" = "Keep Mac awake";
-"setting.awakeHelp" = "Keep the Mac awake, including with the lid closed. Changing the system setting may require administrator approval.";
+"setting.awakeHelp" = "Keep the Mac awake with the lid closed. Approve the first sleep-setting change once for this account.";
 "setting.dim" = "Dim display when lid closes";
 "setting.dimDetail" = "Restore brightness when the lid opens.";
 "setting.dimHelp" = "While Keep Mac awake is on, set the built-in display to zero brightness when the lid closes.";
@@ -17,7 +17,10 @@
 "power.updating" = "Updating the system sleep setting…";
 "power.restoring" = "Restoring the previous sleep setting…";
 "power.readError" = "Couldn’t read the system sleep setting. Try again.";
-"power.writeError" = "Couldn’t apply the sleep setting. Try again with an administrator account.";
+"power.writeError" = "Couldn’t apply the system sleep setting. Try again.";
+"power.grantPrompt" = "NonStopWork requests one-time permission for this account to turn sleep prevention on or off without a password.";
+"power.grantError" = "Couldn’t set up one-time authorization. Ask an administrator to check the local sudo policy.";
+"power.grantInactive" = "The saved permission is inactive. Ask an administrator to check the NonStopWork rule in sudoers.d.";
 "power.cancelled" = "Authorization was cancelled. Try again to apply the change.";
 "power.helperError" = "The awake process stopped. Turn Keep Mac awake off and back on.";
 "brightness.noLid" = "This option requires a Mac with a lid and built-in display.";

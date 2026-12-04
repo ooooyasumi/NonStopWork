@@ -4,13 +4,15 @@ func tr(_ key: String) -> String {
     NSLocalizedString(key, comment: "")
 }
 
-enum PowerError: LocalizedError {
-    case unreadable, authorizationCancelled, updateFailed, helperStopped
+enum PowerError: LocalizedError, Equatable {
+    case unreadable, authorizationCancelled, authorizationFailed, authorizationInactive, updateFailed, helperStopped
 
     var errorDescription: String? {
         switch self {
         case .unreadable: return tr("power.readError")
         case .authorizationCancelled: return tr("power.cancelled")
+        case .authorizationFailed: return tr("power.grantError")
+        case .authorizationInactive: return tr("power.grantInactive")
         case .updateFailed: return tr("power.writeError")
         case .helperStopped: return tr("power.helperError")
         }
@@ -23,13 +25,30 @@ protocol PowerSettings {
 }
 
 struct MacPowerSettings: PowerSettings {
-    private static func run(_ path: String, _ arguments: [String]) async throws -> (Int32, String) {
+    typealias RunCommand = (String, [String]) async throws -> (Int32, String)
+    private let grant: SleepAuthorization
+    private let run: RunCommand
+    private let fileExists: (String) -> Bool
+
+    init(uid: uid_t = getuid(), run: @escaping RunCommand = runCommand,
+         fileExists: @escaping (String) -> Bool = FileManager.default.fileExists(atPath:)) {
+        self.grant = SleepAuthorization(uid: uid)
+        self.run = run
+        self.fileExists = fileExists
+    }
+
+    static func runCommand(_ path: String, _ arguments: [String]) async throws -> (Int32, String) {
         // Reading the pipe to EOF also drains it while the child is running.
         try await Task.detached {
             let process = Process()
             let pipe = Pipe()
             process.executableURL = URL(fileURLWithPath: path)
             process.arguments = arguments
+            if path == "/usr/bin/sudo" {
+                var environment = ProcessInfo.processInfo.environment
+                environment["LC_ALL"] = "C"
+                process.environment = environment
+            }
             process.standardInput = FileHandle.nullDevice
             process.standardOutput = pipe
             process.standardError = pipe
@@ -56,18 +75,31 @@ struct MacPowerSettings: PowerSettings {
     }
 
     func sleepDisabled() async throws -> Bool {
-        let (status, output) = try await Self.run("/usr/bin/pmset", ["-g"])
+        let (status, output) = try await run("/usr/bin/pmset", ["-g"])
         guard status == 0 else { throw PowerError.unreadable }
         return try Self.parseSleepDisabled(output)
     }
 
     func setSleepDisabled(_ enabled: Bool) async throws {
-        let value = enabled ? "1" : "0"
-        // Only these two fixed commands can reach the system authorization dialog.
-        let script = "do shell script \"/usr/bin/pmset -a disablesleep \(value)\" with administrator privileges"
-        let (status, output) = try await Self.run("/usr/bin/osascript", ["-e", script])
-        if status != 0 && output.contains("(-128)") { throw PowerError.authorizationCancelled }
+        // With a command, -k ignores cached credentials. -n never asks for a
+        // password, so this also honors an existing administrator-provided grant.
+        let arguments = ["-n", "-k", "--", "/usr/bin/pmset", "-a", "disablesleep", enabled ? "1" : "0"]
+        var (status, output) = try await run("/usr/bin/sudo", arguments)
+        if status != 0 && SleepAuthorization.isAuthenticationFailure(output) {
+            guard !fileExists(grant.path) else { throw PowerError.authorizationInactive }
+            try await installGrant()
+            (status, output) = try await run("/usr/bin/sudo", arguments)
+            if status != 0 && SleepAuthorization.isAuthenticationFailure(output) { throw PowerError.authorizationInactive }
+        }
         guard status == 0, try await sleepDisabled() == enabled else { throw PowerError.updateFailed }
+    }
+
+    private func installGrant() async throws {
+        let (status, output) = try await run("/usr/bin/osascript", [
+            "-e", SleepAuthorization.authorizationScript, grant.installScript, tr("power.grantPrompt")
+        ])
+        if status != 0 && output.contains("(-128)") { throw PowerError.authorizationCancelled }
+        guard status == 0 else { throw PowerError.authorizationFailed }
     }
 }
 

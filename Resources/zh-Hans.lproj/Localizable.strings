@@ -1,6 +1,6 @@
 "app.name" = "无止境";
 "setting.awake" = "防止休眠";
-"setting.awakeHelp" = "保持 Mac 唤醒，合盖后继续运行。更改系统休眠设置可能需要管理员授权。";
+"setting.awakeHelp" = "保持 Mac 唤醒，合盖后继续运行。当前账户首次更改休眠设置时授权一次即可。";
 "setting.dim" = "合盖时关闭背光";
 "setting.dimDetail" = "开盖后恢复原亮度。";
 "setting.dimHelp" = "开启防止休眠时，合盖会将内建屏幕亮度调为零。";
@@ -17,7 +17,10 @@
 "power.updating" = "正在更改系统休眠设置…";
 "power.restoring" = "正在恢复先前的休眠设置…";
 "power.readError" = "无法读取系统休眠设置，请重试。";
-"power.writeError" = "未能更改休眠设置，请使用管理员账户重试。";
+"power.writeError" = "未能更改系统休眠设置，请重试。";
+"power.grantPrompt" = "无止境请求一次授权，以便当前账户今后免输密码开启或关闭防止休眠。";
+"power.grantError" = "未能设置一次性授权，请联系管理员检查本机的 sudo 配置。";
+"power.grantInactive" = "已保存的授权未生效，请联系管理员检查 sudoers.d 中的无止境规则。";
 "power.cancelled" = "已取消授权。再次操作即可重试。";
 "power.helperError" = "保持唤醒的进程已停止，请关闭后重新开启防止休眠。";
 "brightness.noLid" = "此选项需要带屏幕盖的 Mac 笔记本。";
