@@ -45,6 +45,8 @@ open build/NonStopWork.app
 
 构建脚本生成已本地签名的 Apple Silicon 和 Intel 通用应用。测试使用独立偏好域及模拟的电源和显示设备。
 
-运行 `./Scripts/build-site.sh` 会在 `build/website/` 生成产品介绍页，页面内附有本次构建的 macOS 下载包。
+运行 `./Scripts/build-dmg.sh` 可生成带拖拽安装窗口的 `build/NonStopWork-macOS.dmg`。首次打包需要 Python 3.10 或更高版本及网络连接，打包工具会安装在项目的 `build/dmg-tools/` 中。
+
+运行 `./Scripts/build-site.sh` 会在 `build/website/` 生成产品介绍页，两个下载按钮都指向本次构建的 DMG。
 
 首页的 MacBook Pro 来自 Apple 产品展示的 2880 × 1520 原图。页面用遮罩裁出机身，仓库中的 JPG 保留下载时的原始像素。[Apple 原图](https://www.apple.com.cn/v/macbook-pro/liquid-retina-xdr-display/az/images/overview/product-viewer/pv-hero_endframe__gj2vkb4k0y6a_large_2x.jpg)
