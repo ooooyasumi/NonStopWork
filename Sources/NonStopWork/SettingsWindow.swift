@@ -161,7 +161,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns") {
             icon.image = NSImage(contentsOf: url)
         } else {
-            icon.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+            icon.image = NSImage(systemSymbolName: "wifi", accessibilityDescription: nil)
             icon.contentTintColor = SettingsPalette.accent
         }
         icon.imageScaling = .scaleProportionallyUpOrDown
