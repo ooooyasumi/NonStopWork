@@ -50,4 +50,6 @@ open build/NonStopWork.app
 
 运行 `./Scripts/build-site.sh` 会在 `build/website/` 生成产品介绍页，两个下载按钮都指向本次构建的 DMG。
 
+主站产品页位于 [ooooyasumi.com/products/nonstopwork/](https://ooooyasumi.com/products/nonstopwork/)。运行 `python3 Scripts/build-cos-site.py` 可从已构建的网站生成 `build/website-cos/public/` 中的 HTML 和 CSS。相邻的 `cos-objects.json` 列出本版安装包、网页图片、COS 对象路径及 SHA-256。
+
 首页的 MacBook Pro 来自 Apple 产品展示的 2880 × 1520 原图。页面用遮罩裁出机身，仓库中的 JPG 保留下载时的原始像素。[Apple 原图](https://www.apple.com.cn/v/macbook-pro/liquid-retina-xdr-display/az/images/overview/product-viewer/pv-hero_endframe__gj2vkb4k0y6a_large_2x.jpg)
