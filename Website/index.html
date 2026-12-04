@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#171819">
+  <meta name="theme-color" content="#000000">
   <meta name="description" content="无止境是一款 macOS 菜单栏工具。让 Mac 合盖后继续运行后台任务，开盖时恢复屏幕亮度。">
   <title>无止境 NonStopWork · Mac 合盖防休眠</title>
   <link rel="icon" href="./assets/icon.png?v=7">
-  <link rel="stylesheet" href="./site.css">
+  <link rel="preload" as="image" href="./assets/macbook-pro-front-2x.jpg">
+  <link rel="stylesheet" href="./site.css?v=poster">
 </head>
 <body id="top">
   <header class="masthead">
@@ -25,15 +26,37 @@
 
   <main>
     <section class="hero" aria-labelledby="name">
-      <picture class="hero-photo">
-        <source media="(max-width: 640px)" srcset="./assets/mac-reflection-portrait.webp" width="800" height="1200">
-        <img src="./assets/mac-reflection.webp" width="1672" height="941" fetchpriority="high" alt="">
-      </picture>
-      <div class="frame hero-copy">
+      <div class="hero-poster">
         <h1 id="name">无止境</h1>
+        <svg class="hero-mac" viewBox="637 378 2240 928" role="img" aria-labelledby="mac-caption" focusable="false">
+          <title id="mac-caption">半开着的深空黑色 MacBook Pro</title>
+          <defs>
+            <radialGradient id="floor-fade">
+              <stop offset=".58" stop-color="white"/>
+              <stop offset="1" stop-color="white" stop-opacity="0"/>
+            </radialGradient>
+            <!-- The mask is in the original photograph's 2880 × 1520 pixel coordinates. -->
+            <mask id="mac-silhouette" maskUnits="userSpaceOnUse" x="637" y="378" width="2240" height="928">
+              <ellipse cx="1757" cy="1137" rx="1118" ry="167" fill="url(#floor-fade)"/>
+              <path fill="white" d="M898 379.5H2615
+                C2649 379.5 2664 386.8 2666.4 409 Q2667.7 418 2663.2 430
+                L2492 878.5 Q2489 886.8 2480 891.6 Q2492 893.4 2499.4 900.3
+                L2680.8 1061.3 Q2685.3 1065.4 2685.2 1071 L2684.5 1095
+                Q2684 1133 2648 1135 H866 Q830 1134 829.1 1099 L828.5 1071
+                Q828.2 1066.1 832 1062 L1014.6 900 Q1023.3 892.6 1033.7 891.8
+                Q1025 888.8 1021.2 879.5 L850 430 Q845.7 418 847.4 409
+                C849.7 386.8 864.6 379.5 898 379.5Z"/>
+            </mask>
+          </defs>
+          <image href="./assets/macbook-pro-front-2x.jpg" width="2880" height="1520" mask="url(#mac-silhouette)"/>
+        </svg>
+      </div>
+      <div class="frame hero-caption">
         <p class="purpose">合上 Mac，后台任务照常运行。</p>
-        <a class="download" href="./downloads/NonStopWork-macOS.zip" download>下载 macOS 版</a>
-        <p class="requirements">macOS 13 或更新版本 · Apple 芯片与 Intel</p>
+        <div class="hero-action">
+          <a class="download" href="./downloads/NonStopWork-macOS.zip" download>下载 macOS 版</a>
+          <p class="requirements">macOS 13 或更新版本 · Apple 芯片与 Intel</p>
+        </div>
       </div>
     </section>
 
