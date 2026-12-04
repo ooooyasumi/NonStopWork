@@ -44,26 +44,13 @@ final class TestLid: LidSensing {
     }
 }
 
-private final class TestPanel: PanelBrightness {
-    var level: Float? = 0.625
-    var writable = true
-    var writes = [Float]()
-    var willWrite: ((Float) -> Void)?
-    func read() -> Float? { level }
-    func write(_ value: Float) -> Bool {
-        willWrite?(value)
-        guard writable else { return false }
-        writes.append(value)
-        level = value
-        return true
-    }
-}
-
 @MainActor
-private final class TestExternalDisplays: ExternalDisplayControl {
+private final class TestDisplays: DisplayPowerControl {
     private let events = PassthroughSubject<Void, Never>()
     var connectedIDs: Set<CGDirectDisplayID>? = [] { didSet { events.send(()) } }
+    var inventory: DisplayInventory? { connectedIDs.map { DisplayInventory(hasExternalDisplay: !$0.isEmpty, hasAwakeDisplay: true) } }
     var changes: AnyPublisher<Void, Never> { events.eraseToAnyPublisher() }
+    func notify() { events.send(()) }
     var holding = false
     var sleepCount = 0
     var wakeCount = 0
@@ -71,13 +58,22 @@ private final class TestExternalDisplays: ExternalDisplayControl {
     var pause = false
     var waiting: CheckedContinuation<Void, Never>?
     func preventIdleDisplaySleep(_ prevent: Bool) { holding = prevent }
-    func sleepDisplays() async -> DisplaySleepResult {
+    func sleepDisplays(includingExternal: Bool) async -> DisplaySleepResult {
+        #expect(includingExternal || connectedIDs?.isEmpty == true)
         #expect(!holding)
         sleepCount += 1
         if pause { await withCheckedContinuation { waiting = $0 } }
         return nextResult
     }
-    func wakeDisplays() { wakeCount += 1 }
+    var wakeSucceeds = true
+    func wakeDisplays() -> Bool { wakeCount += 1; return wakeSucceeds }
+    func pausedRequest() async throws -> CheckedContinuation<Void, Never> {
+        for _ in 0..<300 {
+            if let waiting { return waiting }
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        return try #require(waiting)
+    }
 }
 
 @MainActor
@@ -87,12 +83,10 @@ private final class Rig {
     let power = TestPower()
     let assertion = TestAssertion()
     let lid = TestLid()
-    let panel = TestPanel()
-    let monitors = TestExternalDisplays()
+    let monitors = TestDisplays()
     var now: TimeInterval = 100
-    lazy var dimming = LidDimming(lid: lid, panel: panel, defaults: defaults)
-    lazy var external = ExternalDisplaySleep(lid: lid, hardware: monitors, settleDelay: .zero)
-    lazy var session = Session(power: power, assertion: assertion, dimming: dimming, external: external, defaults: defaults,
+    lazy var displays = LidDisplaySleep(lid: lid, hardware: monitors, settleDelay: .zero)
+    lazy var session = Session(power: power, assertion: assertion, displays: displays, defaults: defaults,
                                now: { [unowned self] in Date(timeIntervalSinceReferenceDate: self.now) })
     init() { defaults = UserDefaults(suiteName: domain)! }
     deinit { defaults.removePersistentDomain(forName: domain) }
@@ -100,30 +94,29 @@ private final class Rig {
 
 @Suite @MainActor
 struct SessionTests {
-    @Test func externalDisplayLidBehaviorForEverySwitchCombination() async {
-        for awake in [false, true] {
-            for dim in [false, true] {
-                for external in [false, true] {
-                    let r = Rig()
-                    r.monitors.connectedIDs = [7]
-                    r.defaults.set(dim, forKey: "autoDimOnClose")
-                    r.defaults.set(external, forKey: "sleepExternalOnClose")
-                    let session = r.session
-                    if awake { await session.start() }
-                    r.lid.isClosed = true
-                    r.lid.changes.send(())
-                    await r.dimming.waitUntilSettled()
-                    await r.external.waitUntilSettled()
-                    let sleep = awake && dim && external
-                    #expect(r.monitors.sleepCount == (sleep ? 1 : 0))
-                    #expect(r.monitors.holding == (awake && !sleep))
-                    #expect(r.panel.level == (awake && dim ? 0 : 0.625))
-                    #expect(r.power.disabled == awake && r.assertion.running == awake)
-                    r.lid.isClosed = false
-                    await r.dimming.waitUntilSettled()
-                    #expect(r.monitors.wakeCount == (sleep ? 1 : 0) && r.panel.level == 0.625)
-                    #expect(await session.prepareToQuit())
-                    #expect(!r.monitors.holding)
+    @Test func lidSleepForEverySwitchCombination() async {
+        for attached in [false, true] {
+            for awake in [false, true] {
+                for onClose in [false, true] {
+                    for includeExternal in [false, true] {
+                        let r = Rig()
+                        r.monitors.connectedIDs = attached ? [7] : []
+                        r.defaults.set(onClose, forKey: "autoDimOnClose")
+                        r.defaults.set(includeExternal, forKey: "sleepExternalOnClose")
+                        let session = r.session
+                        if awake { await session.start() }
+                        r.lid.isClosed = true
+                        r.lid.changes.send(())
+                        await r.displays.waitUntilSettled()
+                        let shouldSleep = awake && onClose && (!attached || includeExternal)
+                        #expect(r.monitors.sleepCount == (shouldSleep ? 1 : 0))
+                        #expect(r.monitors.holding == (awake && !shouldSleep))
+                        #expect(r.power.disabled == awake && r.assertion.running == awake)
+                        r.lid.isClosed = false
+                        #expect(r.monitors.wakeCount == (shouldSleep ? 1 : 0))
+                        #expect(await session.prepareToQuit())
+                        #expect(!r.monitors.holding)
+                    }
                 }
             }
         }
@@ -161,88 +154,193 @@ struct SessionTests {
         #expect(external.isEnabled && external.state == .on)
         #expect(await r.session.stop())
         #expect(dim.state == .off && external.state == .off && !dim.isEnabled && !external.isEnabled)
-        let next = Session(power: r.power, assertion: r.assertion, dimming: r.dimming, external: r.external, defaults: r.defaults)
-        #expect(next.autoDim && next.sleepExternal && !next.canToggleExternal)
+        let next = Session(power: r.power, assertion: r.assertion, displays: r.displays, defaults: r.defaults)
+        #expect(next.sleepOnClose && next.sleepExternal && !next.canToggleExternal)
         await next.start()
         #expect(next.canToggleExternal && next.sleepExternal)
     }
 
-    @Test func monitorChangesWhileClosedOnlySleepNewlyConnectedDisplays() async {
+    @Test func hotPlugAndManualWakeNeverRearmAClosedLid() async {
         let r = Rig()
-        r.monitors.connectedIDs = [7]
         await r.session.start()
-        r.session.setAutoDim(true)
-        r.session.setSleepExternal(true)
-        r.monitors.connectedIDs = []
+        r.session.setSleepOnClose(true)
         r.lid.isClosed = true
-        await r.external.waitUntilSettled()
-        #expect(r.monitors.sleepCount == 0)
-        r.monitors.connectedIDs = [9]
-        await r.external.waitUntilSettled()
-        r.monitors.connectedIDs = nil
-        r.monitors.connectedIDs = [9]
-        r.lid.isClosed = nil
-        r.lid.isClosed = true
-        await r.external.waitUntilSettled()
-        #expect(r.monitors.sleepCount == 1 && r.monitors.wakeCount == 0)
-        r.monitors.connectedIDs = [9, 10]
-        await r.external.waitUntilSettled()
-        r.monitors.connectedIDs = [10]
-        await r.external.waitUntilSettled()
-        #expect(r.monitors.sleepCount == 2)
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.sleepCount == 1)
+        r.monitors.notify() // Includes a display wake without a new lid close.
+        r.lid.changes.send(())
+        r.monitors.connectedIDs = [7] // The external display must be usable immediately.
+        #expect(r.monitors.wakeCount == 1 && r.monitors.holding)
         r.monitors.connectedIDs = []
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.sleepCount == 1)
         r.lid.isClosed = false
-        #expect(r.monitors.wakeCount == 0)
+        r.monitors.connectedIDs = [7]
+        r.session.setSleepExternal(true)
+        r.lid.isClosed = true
+        await r.displays.waitUntilSettled()
+        r.monitors.connectedIDs = [7, 8]
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.sleepCount == 2)
     }
 
-    @Test func externalSleepFinishesInOrderAndOnlyWakesAnOwnedSleep() async {
+    @Test func rapidOpenDisarmOrProtectedExternalCancelsAnUnsentRequest() async {
         let r = Rig()
-        r.monitors.connectedIDs = [7]
         await r.session.start()
-        r.session.setAutoDim(true)
-        r.session.setSleepExternal(true)
+        r.session.setSleepOnClose(true)
+        r.lid.isClosed = true
+        r.lid.isClosed = false
+        await r.displays.waitUntilSettled()
+        r.lid.isClosed = true
+        r.session.setSleepOnClose(false)
+        await r.displays.waitUntilSettled()
+        r.session.setSleepOnClose(true) // Changing a setting is not a lid close.
+        await r.displays.waitUntilSettled()
+        r.lid.isClosed = false
+        r.lid.isClosed = true
+        r.monitors.connectedIDs = [7]
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.sleepCount == 0 && r.monitors.wakeCount == 0 && r.monitors.holding)
+    }
+
+    @Test func uncertainLidOrInventoryLeavesDisplaysAvailable() async {
+        let r = Rig()
+        await r.session.start()
+        r.session.setSleepOnClose(true)
+        r.monitors.connectedIDs = nil
+        r.lid.isClosed = true
+        r.monitors.connectedIDs = []
+        await r.displays.waitUntilSettled()
+        r.lid.isClosed = false
+        r.lid.isClosed = true
+        r.lid.isClosed = nil
+        r.lid.isClosed = true
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.sleepCount == 0 && r.monitors.holding)
+        r.lid.isClosed = false
+        r.lid.isClosed = true
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.sleepCount == 1)
+    }
+
+    @Test func lateSleepAfterOpeningGetsACompensatingWake() async throws {
+        let r = Rig()
+        await r.session.start()
+        r.session.setSleepOnClose(true)
         r.monitors.pause = true
         r.lid.isClosed = true
-        while r.monitors.waiting == nil { await Task.yield() }
+        let waiting = try await r.monitors.pausedRequest()
         r.lid.isClosed = false
+        #expect(r.monitors.wakeCount == 1 && r.monitors.holding)
+        r.monitors.notify()
+        #expect(r.monitors.wakeCount == 1)
+        waiting.resume()
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.sleepCount == 1 && r.monitors.wakeCount == 2)
+    }
+
+    @Test func recloseDuringAnOlderRequestKeepsTheNewLidEdge() async throws {
+        let r = Rig()
+        await r.session.start()
+        r.session.setSleepOnClose(true)
+        r.monitors.pause = true
+        r.lid.isClosed = true
+        let first = try await r.monitors.pausedRequest()
+        r.lid.isClosed = false
+        r.lid.isClosed = true
         r.monitors.pause = false
-        r.monitors.waiting?.resume()
-        await r.external.waitUntilSettled()
-        #expect(r.monitors.sleepCount == 1 && r.monitors.wakeCount == 1)
-        for result in [DisplaySleepResult.alreadyAsleep, .failed] {
-            r.monitors.nextResult = result
+        first.resume()
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.sleepCount == 2 && r.monitors.wakeCount == 1)
+        r.lid.isClosed = false
+        #expect(r.monitors.wakeCount == 2 && r.monitors.holding)
+    }
+
+    @Test func connectingAProtectedDisplayDuringSubmissionRequestsWake() async throws {
+        let r = Rig()
+        await r.session.start()
+        r.session.setSleepOnClose(true)
+        r.monitors.pause = true
+        r.lid.isClosed = true
+        let first = try await r.monitors.pausedRequest()
+        r.monitors.connectedIDs = [9]
+        #expect(r.monitors.wakeCount == 1 && r.monitors.holding)
+        r.monitors.notify()
+        #expect(r.monitors.wakeCount == 1)
+        first.resume()
+        await r.displays.waitUntilSettled()
+        #expect(r.monitors.wakeCount == 2 && r.monitors.sleepCount == 1)
+    }
+
+    @Test func failedOrNativeStandbyIsNotRetriedAndAnOpenRequestsWake() async {
+        let r = Rig()
+        await r.session.start()
+        r.session.setSleepOnClose(true)
+        for response in [DisplaySleepResult.alreadyAsleep, .failed] {
+            let before = r.monitors.sleepCount
+            r.monitors.nextResult = response
             r.lid.isClosed = true
-            await r.external.waitUntilSettled()
-            #expect((r.external.issue != nil) == (result == .failed))
+            await r.displays.waitUntilSettled()
+            #expect((r.displays.issue != nil) == (response == .failed))
+            r.monitors.notify()
+            await r.displays.waitUntilSettled()
+            #expect(r.monitors.sleepCount == before + 1)
             r.lid.isClosed = false
-            #expect(r.external.issue == nil && r.monitors.wakeCount == 1)
+            #expect(r.displays.issue == nil && r.monitors.wakeCount == before + 1)
         }
         r.monitors.nextResult = .requested
         r.lid.isClosed = true
-        await r.external.waitUntilSettled()
-        #expect(await r.session.stop())
+        await r.displays.waitUntilSettled()
+        r.monitors.wakeSucceeds = false
         r.lid.isClosed = false
-        #expect(r.monitors.wakeCount == 1 && !r.monitors.holding && r.session.sleepExternal)
+        #expect(r.displays.issue != nil)
     }
 
-    @Test func rapidReopenOrDisarmCancelsAnUnsentExternalSleep() async {
+    @Test func stopWaitsForAnInFlightStandbyBeforeReturningSystemSleep() async throws {
         let r = Rig()
-        r.monitors.connectedIDs = [7]
         await r.session.start()
-        r.session.setAutoDim(true)
-        r.session.setSleepExternal(true)
+        r.session.setSleepOnClose(true)
+        r.monitors.pause = true
         r.lid.isClosed = true
-        r.lid.isClosed = false
-        await r.external.waitUntilSettled()
-        #expect(r.monitors.sleepCount == 0 && r.monitors.wakeCount == 0)
-        r.lid.isClosed = true
-        r.session.setAutoDim(false)
-        await r.external.waitUntilSettled()
-        #expect(r.monitors.sleepCount == 0 && r.monitors.holding && r.session.sleepExternal)
-        r.session.setAutoDim(true)
-        await r.external.waitUntilSettled()
-        r.session.setSleepExternal(false)
-        #expect(r.monitors.sleepCount == 1 && r.monitors.wakeCount == 1 && r.monitors.holding)
+        let waiting = try await r.monitors.pausedRequest()
+        let stop = Task { await r.session.stop() }
+        while r.session.phase == .on { await Task.yield() }
+        #expect(r.power.disabled && r.assertion.running)
+        waiting.resume()
+        #expect(await stop.value)
+        #expect(!r.power.disabled && !r.assertion.running && r.monitors.wakeCount == 0)
+    }
+
+    @Test func nativeSubmissionChecksTheLatestDisplayInventory() async {
+        var snapshot: DisplayInventory?
+        var calls = 0
+        let backend = MacDisplayPower(readDisplays: { snapshot }, requestSleep: { calls += 1; return true })
+        #expect(await backend.sleepDisplays(includingExternal: true) == .skipped)
+        snapshot = DisplayInventory(hasExternalDisplay: true, hasAwakeDisplay: true)
+        #expect(await backend.sleepDisplays(includingExternal: false) == .skipped)
+        snapshot = DisplayInventory(hasExternalDisplay: false, hasAwakeDisplay: false)
+        #expect(await backend.sleepDisplays(includingExternal: false) == .alreadyAsleep && calls == 0)
+        snapshot = DisplayInventory(hasExternalDisplay: false, hasAwakeDisplay: true)
+        #expect(await backend.sleepDisplays(includingExternal: false) == .requested && calls == 1)
+        snapshot = DisplayInventory(hasExternalDisplay: true, hasAwakeDisplay: true)
+        #expect(await backend.sleepDisplays(includingExternal: true) == .requested && calls == 2)
+    }
+
+    @Test func upgradeDiscardsLegacyPanelValuesAndPreservesDisplayChoices() async {
+        for level in [0.0, 0.625] {
+            let r = Rig()
+            r.defaults.set(level, forKey: "pendingPanelBrightness")
+            r.defaults.set(true, forKey: "autoDimOnClose")
+            r.defaults.set(true, forKey: "sleepExternalOnClose")
+            r.lid.isClosed = true
+            let session = r.session
+            await session.recover()
+            await session.start()
+            await r.displays.waitUntilSettled()
+            #expect(session.sleepOnClose && session.sleepExternal)
+            #expect(r.defaults.object(forKey: "pendingPanelBrightness") == nil)
+            #expect(r.monitors.sleepCount == 0 && r.monitors.wakeCount == 0)
+        }
     }
 
     @Test func readsSystemOverrideAndFactoryDefault() throws {
@@ -266,7 +364,7 @@ struct SessionTests {
         #expect(r.session.secondsSinceEnabled == 101 * 3600 + 162)
         #expect(!r.assertion.running && !r.power.disabled)
         #expect(r.power.writes == [true, false])
-        let next = Session(power: r.power, assertion: r.assertion, dimming: r.dimming, external: r.external, defaults: r.defaults,
+        let next = Session(power: r.power, assertion: r.assertion, displays: r.displays, defaults: r.defaults,
                            now: { Date(timeIntervalSinceReferenceDate: r.now) })
         #expect(!next.isRunning && next.secondsSinceEnabled == r.session.secondsSinceEnabled)
         r.power.refuse = true
@@ -327,16 +425,16 @@ struct SessionTests {
     @Test func cancelledStopKeepsSessionAndAssertionUntilRetry() async {
         let r = Rig()
         await r.session.start()
-        r.session.setAutoDim(true)
+        r.session.setSleepOnClose(true)
         r.lid.isClosed = true
-        await r.dimming.waitUntilSettled()
+        await r.displays.waitUntilSettled()
         r.power.refuse = true
         #expect(await !r.session.prepareToQuit())
-        await r.dimming.waitUntilSettled()
-        #expect(r.session.phase == .on && r.assertion.running && r.panel.level == 0)
+        await r.displays.waitUntilSettled()
+        #expect(r.session.phase == .on && r.assertion.running && r.monitors.sleepCount == 1)
         r.power.refuse = false
         #expect(await r.session.prepareToQuit())
-        #expect(r.panel.level == 0.625 && !r.power.disabled && !r.assertion.running)
+        #expect(!r.power.disabled && !r.assertion.running && !r.monitors.holding)
     }
 
     @Test func interruptedPersistentWriteCanBeRecoveredOnNextLaunch() async {
@@ -344,7 +442,7 @@ struct SessionTests {
         r.power.failAfterWrite = true
         await r.session.start()
         #expect(r.session.phase == .needsRecovery && r.power.disabled && !r.assertion.running)
-        let next = Session(power: r.power, assertion: r.assertion, dimming: r.dimming, external: r.external, defaults: r.defaults)
+        let next = Session(power: r.power, assertion: r.assertion, displays: r.displays, defaults: r.defaults)
         r.power.failAfterWrite = false
         await next.recover()
         #expect(next.phase == .off && !r.power.disabled)
@@ -483,7 +581,7 @@ struct SessionTests {
         }
         let elapsed = try field("elapsed"), dark = try field("screenOffElapsed")
         let awakeNote = try field("awakeInterruption"), darkNote = try field("screenInterruption")
-        #expect(!r.session.powerSwitchOn && r.session.autoDim)
+        #expect(!r.session.powerSwitchOn && r.session.sleepOnClose)
         #expect(elapsed.stringValue == "--:--:--" && dark.stringValue == "--:--:--")
         #expect(awakeNote.isHidden && darkNote.isHidden)
         await r.session.start()
@@ -498,7 +596,7 @@ struct SessionTests {
         #expect(!awakeNote.isHidden && !darkNote.isHidden)
         #expect(elapsed.accessibilityValueDescription()?.contains(awakeNote.stringValue) == true)
 
-        r.session.setAutoDim(false)
+        r.session.setSleepOnClose(false)
         settings.window?.performClose(nil)
         await r.session.stop()
         settings.refresh()
@@ -508,125 +606,19 @@ struct SessionTests {
         await r.session.start()
         #expect(elapsed.stringValue == "00:00:00" && awakeNote.isHidden)
         #expect(dark.stringValue == "00:00:02" && !darkNote.isHidden)
-        r.session.setAutoDim(true)
+        r.session.setSleepOnClose(true)
         #expect(!darkNote.isHidden)
         let power = try #require(settings.window?.initialFirstResponder as? NSSwitch)
         #expect(power.accessibilityPerformPress())
-        #expect(!r.session.powerSwitchOn && r.session.autoDim)
+        #expect(!r.session.powerSwitchOn && r.session.sleepOnClose)
         #expect(elapsed.stringValue == "--:--:--" && dark.stringValue == "--:--:--")
         #expect(awakeNote.isHidden && darkNote.isHidden)
         await r.session.waitForPowerChange()
-        #expect(r.session.phase == .off && r.session.autoDim)
+        #expect(r.session.phase == .off && r.session.sleepOnClose)
         #expect(elapsed.stringValue == "--:--:--" && dark.stringValue == "--:--:--")
         #expect(elapsed.accessibilityValueDescription() == tr("status.off"))
         #expect(dark.accessibilityValueDescription() == tr("status.off"))
         #expect(screen.seconds == 2 && screen.interrupted)
     }
 
-    @Test func lidEdgesRestoreTheMostRecentOpenLevelOnlyOnce() async {
-        let r = Rig()
-        r.session.setAutoDim(true)
-        #expect(!r.session.autoDim)
-        await r.session.start()
-        r.session.setAutoDim(true)
-        await r.dimming.waitUntilSettled()
-        r.panel.level = 0.37
-        r.dimming.reconcile()
-        await r.dimming.waitUntilSettled()
-        r.panel.level = 0 // The OS blanked the panel before delivering the close edge.
-        r.lid.isClosed = true
-        r.dimming.reconcile()
-        await r.dimming.waitUntilSettled()
-        r.lid.isClosed = nil
-        await r.dimming.waitUntilSettled()
-        #expect(r.panel.writes == [0] && r.dimming.hasPendingRestore)
-        r.lid.isClosed = false
-        await r.dimming.waitUntilSettled()
-        #expect(r.panel.writes == [0, 0.37] && !r.dimming.hasPendingRestore)
-        r.panel.level = 0.81
-        r.lid.isClosed = true
-        await r.dimming.waitUntilSettled()
-        r.session.setAutoDim(false)
-        await r.dimming.waitUntilSettled()
-        #expect(r.panel.writes == [0, 0.37, 0, 0.81])
-    }
-
-    @Test func failedRestoreIsRetriedEvenWithAutomaticDimmingOff() async {
-        let r = Rig()
-        await r.session.start()
-        r.session.setAutoDim(true)
-        r.lid.isClosed = true
-        await r.dimming.waitUntilSettled()
-        r.panel.writable = false
-        r.session.setAutoDim(false)
-        await r.dimming.waitUntilSettled()
-        #expect(r.dimming.hasPendingRestore && r.dimming.issue != nil)
-        #expect(await !r.session.prepareToQuit())
-        r.panel.writable = true
-        r.lid.isClosed = false
-        await r.dimming.waitUntilSettled()
-        #expect(r.panel.level == 0.625 && !r.dimming.hasPendingRestore)
-        #expect(await r.session.prepareToQuit())
-    }
-
-    @Test func savedBrightnessSurvivesRelaunchIncludingAZeroLevel() async {
-        let r = Rig()
-        r.panel.level = 0
-        r.dimming.setEnabled(true)
-        r.lid.isClosed = true
-        await r.dimming.waitUntilSettled()
-        #expect(r.dimming.hasPendingRestore)
-        let next = LidDimming(lid: TestLid(), panel: r.panel, defaults: r.defaults)
-        next.setEnabled(false)
-        await next.waitUntilSettled()
-        #expect(!next.hasPendingRestore && r.panel.level == 0)
-    }
-
-    @Test func noLidOrUnreadableBrightnessNeverCausesABlindWrite() async {
-        let r = Rig()
-        r.lid.isClosed = nil
-        await r.session.start()
-        r.session.setAutoDim(true)
-        #expect(!r.session.autoDim && r.panel.writes.isEmpty)
-        r.lid.isClosed = false
-        r.panel.level = nil
-        r.session.setAutoDim(true)
-        r.lid.isClosed = true
-        await r.dimming.waitUntilSettled()
-        #expect(r.dimming.issue != nil && r.panel.writes.isEmpty)
-    }
-
-    @Test func pendingBrightnessWriteAllowsInputAndRestoresBeforeSystemSleep() async {
-        let r = Rig()
-        await r.session.start()
-        let entered = DispatchSemaphore(value: 0)
-        let release = DispatchSemaphore(value: 0)
-        r.panel.willWrite = { value in
-            guard value == 0 else { return }
-            #expect(!Thread.isMainThread)
-            entered.signal()
-            #expect(release.wait(timeout: .now() + 2) == .success)
-        }
-        r.power.willWrite = { [panel = r.panel] disabled in
-            if !disabled { #expect(panel.writes == [0, 0.625]) }
-        }
-        r.session.setAutoDim(true)
-        r.lid.isClosed = true
-        let writing = await withCheckedContinuation { continuation in
-            DispatchQueue.global().async {
-                continuation.resume(returning: entered.wait(timeout: .now() + 2) == .success)
-            }
-        }
-        #expect(writing)
-        r.session.setAutoDim(false)
-        r.session.setAutoDim(true)
-        r.session.setAutoDim(false)
-        r.session.requestPower(false)
-        while r.session.phase == .on && r.session.hasPendingPowerRequest { await Task.yield() }
-        #expect(r.session.phase == .stopping && !r.session.autoDim && !r.session.powerSwitchOn)
-        #expect(r.power.writes == [true])
-        release.signal()
-        await r.session.waitForPowerChange()
-        #expect(r.session.phase == .off && r.panel.level == 0.625 && !r.dimming.hasPendingRestore)
-    }
 }

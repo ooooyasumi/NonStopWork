@@ -1,12 +1,13 @@
 "app.name" = "无止境";
 "setting.awake" = "防止休眠";
 "setting.awakeHelp" = "保持 Mac 唤醒，合盖后继续运行。当前账户首次更改休眠设置时授权一次即可。";
-"setting.dim" = "合盖时关闭背光";
-"setting.dimDetail" = "开盖后恢复原亮度。";
-"setting.dimHelp" = "开启防止休眠时，合盖会将内建屏幕亮度调为零。";
+"setting.sleepOnClose" = "合盖时息屏";
+"setting.sleepOnCloseDetail" = "开盖时唤醒显示器。";
+"setting.sleepOnCloseHelp" = "单独使用 MacBook 时，合盖让显示器待机，亮度由 macOS 管理。";
 "setting.external" = "合盖时熄灭外接屏幕";
-"setting.externalHelp" = "同时开启「合盖时关闭背光」后生效。";
-"external.sleepError" = "macOS 未能让外接屏幕息屏。";
+"setting.externalHelp" = "和「合盖时息屏」一起开启可让所有屏幕待机。关闭时，外屏继续显示，内屏由 macOS 管理。";
+"display.sleepError" = "macOS 未能让显示器待机。";
+"display.wakeError" = "macOS 未确认唤醒请求。可按键或点按触控板唤醒显示器。";
 "timer.sinceEnabled" = "距上次开启";
 "timer.lastScreenOff" = "上次熄屏时长";
 "timer.currentScreenOff" = "本次熄屏时长";
@@ -30,7 +31,4 @@
 "power.grantInactive" = "已保存的授权未生效，请联系管理员检查 sudoers.d 中的无止境规则。";
 "power.cancelled" = "已取消授权。再次操作即可重试。";
 "power.helperError" = "保持唤醒的进程已停止，请关闭后重新开启防止休眠。";
-"brightness.noLid" = "此选项需要带屏幕盖的 Mac 笔记本。";
-"brightness.unavailable" = "暂时无法读取内建屏幕的亮度。";
-"brightness.dimError" = "正在等待内建屏幕接受亮度调整。";
-"brightness.restoreError" = "请打开屏幕盖，应用会自动重试恢复原亮度。";
+"display.noLid" = "此选项需要带屏幕盖的 Mac 笔记本。";

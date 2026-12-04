@@ -13,9 +13,9 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let retry = NSButton(title: tr("action.retry"), target: nil, action: nil)
     private let powerSwitch = AwakeSwitch()
     private let powerProgress = NSProgressIndicator()
-    private let dimSwitch = AwakeSwitch()
-    private let dimTitle = NSTextField(labelWithString: tr("setting.dim"))
-    private let dimDetail = NSTextField(labelWithString: tr("setting.dimDetail"))
+    private let lidSleepSwitch = AwakeSwitch()
+    private let lidSleepTitle = NSTextField(labelWithString: tr("setting.sleepOnClose"))
+    private let lidSleepDetail = NSTextField(labelWithString: tr("setting.sleepOnCloseDetail"))
     private let externalSwitch = AwakeSwitch()
     private let externalTitle = NSTextField(labelWithString: tr("setting.external"))
     private lazy var externalRow = row(symbol: "display", title: externalTitle, detail: nil, control: externalSwitch)
@@ -97,7 +97,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             powerProgress.trailingAnchor.constraint(equalTo: powerSwitch.leadingAnchor, constant: -9),
             powerProgress.centerYAnchor.constraint(equalTo: powerSwitch.centerYAnchor)
         ])
-        let lower = row(symbol: "macbook", title: dimTitle, detail: dimDetail, control: dimSwitch)
+        let lower = row(symbol: "macbook", title: lidSleepTitle, detail: lidSleepDetail, control: lidSleepSwitch)
         let externalRule = NSBox()
         externalRule.boxType = .separator
         externalRule.translatesAutoresizingMaskIntoConstraints = false
@@ -107,11 +107,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         powerSwitch.identifier = .init("keepAwake")
         powerSwitch.setAccessibilityLabel(tr("setting.awake"))
         powerSwitch.toolTip = tr("setting.awakeHelp")
-        dimSwitch.target = self
-        dimSwitch.action = #selector(toggleDimming)
-        dimSwitch.identifier = .init("dimOnClose")
-        dimSwitch.setAccessibilityLabel(tr("setting.dim"))
-        dimSwitch.setAccessibilityHelp(tr("setting.dimDetail"))
+        lidSleepSwitch.target = self
+        lidSleepSwitch.action = #selector(toggleDisplaySleep)
+        lidSleepSwitch.identifier = .init("dimOnClose")
+        lidSleepSwitch.setAccessibilityLabel(tr("setting.sleepOnClose"))
+        lidSleepSwitch.setAccessibilityHelp(tr("setting.sleepOnCloseDetail"))
         externalSwitch.target = self
         externalSwitch.action = #selector(toggleExternal)
         externalSwitch.identifier = .init("sleepExternalOnClose")
@@ -283,26 +283,26 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     func refresh() {
         let phase = session.phase
         if powerSwitch.isEnabled != session.canTogglePower { powerSwitch.isEnabled = session.canTogglePower }
-        if dimSwitch.isEnabled != session.canToggleDim {
-            dimSwitch.isEnabled = session.canToggleDim
-            dimTitle.textColor = dimSwitch.isEnabled ? SettingsPalette.text : SettingsPalette.muted
-            dimDetail.textColor = dimSwitch.isEnabled ? SettingsPalette.secondary : SettingsPalette.muted
+        if lidSleepSwitch.isEnabled != session.canToggleDisplaySleep {
+            lidSleepSwitch.isEnabled = session.canToggleDisplaySleep
+            lidSleepTitle.textColor = lidSleepSwitch.isEnabled ? SettingsPalette.text : SettingsPalette.muted
+            lidSleepDetail.textColor = lidSleepSwitch.isEnabled ? SettingsPalette.secondary : SettingsPalette.muted
         }
         powerSwitch.show(on: session.powerSwitchOn)
-        dimSwitch.show(on: session.powerSwitchOn && session.autoDim)
-        let rowHeight: CGFloat = session.external.hasDisplay ? 44 : 0
+        lidSleepSwitch.show(on: session.powerSwitchOn && session.sleepOnClose)
+        let rowHeight: CGFloat = session.displays.hasExternalDisplay ? 44 : 0
         let topologyChanged = externalHeight.constant != rowHeight
-        externalRow.isHidden = !session.external.hasDisplay
+        externalRow.isHidden = !session.displays.hasExternalDisplay
         if topologyChanged { externalHeight.constant = rowHeight }
         externalSwitch.isEnabled = session.canToggleExternal
         externalTitle.textColor = externalSwitch.isEnabled ? SettingsPalette.text : SettingsPalette.muted
         externalSwitch.show(on: session.powerSwitchOn && session.sleepExternal)
-        let help = session.dimming.hasLid ? tr("setting.dimHelp") : tr("brightness.noLid")
-        if dimSwitch.toolTip != help { dimSwitch.toolTip = help }
+        let help = session.displays.hasLid ? tr("setting.sleepOnCloseHelp") : tr("display.noLid")
+        if lidSleepSwitch.toolTip != help { lidSleepSwitch.toolTip = help }
         showProgressIfNeeded(window?.isVisible == true && (phase == .starting || phase == .stopping))
         refreshTimers()
 
-        let message = phase == .recovering ? tr("power.restoring") : session.issue ?? session.dimming.issue ?? session.external.issue
+        let message = phase == .recovering ? tr("power.restoring") : session.issue ?? session.displays.issue
         let hideRetry = phase != .needsRecovery
         guard topologyChanged || status.stringValue != (message ?? "") || status.isHidden != (message == nil)
                 || retry.isHidden != hideRetry else { return }
@@ -395,9 +395,9 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let enabled = (sender as? NSSwitch).map { $0.state == .on } ?? !session.powerSwitchOn
         session.requestPower(enabled)
     }
-    @objc func toggleDimming(_ sender: Any?) {
-        let enabled = (sender as? NSSwitch).map { $0.state == .on } ?? !session.autoDim
-        session.setAutoDim(enabled)
+    @objc func toggleDisplaySleep(_ sender: Any?) {
+        let enabled = (sender as? NSSwitch).map { $0.state == .on } ?? !session.sleepOnClose
+        session.setSleepOnClose(enabled)
     }
     @objc func toggleExternal(_ sender: Any?) {
         let enabled = (sender as? NSSwitch).map { $0.state == .on } ?? !session.sleepExternal

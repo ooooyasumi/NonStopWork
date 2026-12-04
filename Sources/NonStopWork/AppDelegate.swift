@@ -60,11 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         power.target = settings
         power.state = session.powerSwitchOn ? .on : .off
         power.isEnabled = session.canTogglePower
-        let dim = menu.addItem(withTitle: tr("setting.dim"), action: #selector(SettingsWindow.toggleDimming), keyEquivalent: "")
-        dim.target = settings
-        dim.state = session.powerSwitchOn && session.autoDim ? .on : .off
-        dim.isEnabled = session.canToggleDim
-        if session.external.hasDisplay {
+        let lidSleep = menu.addItem(withTitle: tr("setting.sleepOnClose"), action: #selector(SettingsWindow.toggleDisplaySleep), keyEquivalent: "")
+        lidSleep.target = settings
+        lidSleep.state = session.powerSwitchOn && session.sleepOnClose ? .on : .off
+        lidSleep.isEnabled = session.canToggleDisplaySleep
+        if session.displays.hasExternalDisplay {
             let external = menu.addItem(withTitle: tr("setting.external"), action: #selector(SettingsWindow.toggleExternal), keyEquivalent: "")
             external.target = settings
             external.state = session.powerSwitchOn && session.sleepExternal ? .on : .off
@@ -111,7 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if session.phase == .off && !session.hasPendingPowerRequest &&
-            !session.dimming.hasPendingRestore && !session.dimming.hasPendingWork { return .terminateNow }
+            !session.displays.hasPendingWork { return .terminateNow }
         systemAwaitingReply = true
         quitRequested = true
         resumeQuitIfReady()

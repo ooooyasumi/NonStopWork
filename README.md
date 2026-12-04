@@ -7,11 +7,11 @@
 - 「距上次开启」从最近一次成功开启「防止休眠」的点击时刻起算。关掉开关或重启应用后继续累计，下次成功开启时重新计时。
 - 「本次熄屏时长」从合盖或系统熄屏开始。开盖且屏幕亮起后，窗口保留这一次完整的熄屏时长。
 - 两项时长各自显示小时、分钟、秒。哪一段时间内发生过系统休眠，对应的时长下方就会显示「曾因休眠中断」。关闭「防止休眠」后，两项时长立即显示为 `--:--:--`，已有记录会保留。
-- 开启「合盖时关闭背光」，MacBook 合盖后会将内建屏幕的亮度设为零，开盖后恢复合盖前的亮度。应用会记住这个选项。
-- 接入外接屏幕后，设置和菜单栏右键菜单会显示「合盖时熄灭外接屏幕」。首次默认关闭，以后记住选择。三个开关都开启时，合盖会让外接屏幕也进入待机。关闭「防止休眠」后，两个屏幕开关一起停用。
+- 单独使用 MacBook 时，开启「防止休眠」和「合盖时息屏」，合盖会请求内屏待机，开盖会请求唤醒。亮度由 macOS 管理。
+- 接入外接屏幕后，设置和右键菜单会出现「合盖时熄灭外接屏幕」。首次默认关闭，以后记住选择。关闭时，应用跳过整组显示器的待机请求，内屏由 macOS 处理。三个开关都开启时，合盖会让内外屏一起待机。关闭「防止休眠」后，两个屏幕选项一起停用。
 - 关闭窗口会收起 Dock 图标。菜单栏的 ∞ 表示正在防止休眠，带斜杠的 ∞ 表示已关闭。单击图标打开设置，右键可以切换功能或退出。
 
-## 电源与亮度
+## 系统休眠与显示器待机
 
 开启时，应用确保系统设置为 **pmset -a disablesleep 1**，并运行 **caffeinate -i -w PID**。关闭主开关或退出时，应用只撤销本次会话对休眠设置的更改。
 
@@ -28,11 +28,11 @@
 sudo /bin/rm "/private/etc/sudoers.d/nonstopwork-$(/usr/bin/id -u)"
 ~~~
 
-会话期间，IOKit 单独保持显示器唤醒。需要外屏息屏时，应用释放显示器的唤醒请求，再执行 `pmset displaysleepnow`。系统的 `caffeinate -i` 继续运行。开盖时，应用会唤醒由本次操作熄灭的屏幕。[Apple 的 pmset 手册](https://github.com/apple-oss-distributions/PowerManagement/blob/main/pmset/pmset.1)
+合盖状态来自 IOKit 的 IOPMrootDomain。合盖稳定后，应用通过 CoreGraphics 再次检查在线显示器。符合所选条件时，它释放防止显示器空闲休眠的断言，并用 `pmset displaysleepnow` 向系统请求一次显示器待机。`caffeinate -i` 和系统防休眠设置继续生效。同一次合盖中，手动唤醒显示器后可以继续使用。[Apple 的 pmset 手册](https://github.com/apple-oss-distributions/PowerManagement/blob/main/pmset/pmset.1)
 
-合盖状态来自 IOKit 的 IOPMrootDomain。应用按 CoreGraphics 的内建显示器标记选择屏幕，通过动态加载的 DisplayServices 读写亮度。这个私有接口的可用性取决于 macOS 和显示器。面板重新上线后会重试待恢复的亮度。[Apple 的 IOPM 定义](https://github.com/apple/darwin-xnu/blob/main/iokit/IOKit/pwr_mgt/IOPM.h) · [DisplayServices 接口用例](https://github.com/nriley/brightness/blob/master/brightness.c)
+开盖会取消排队中的待机请求。已经提交时，应用通过 `IOPMAssertionDeclareUserActivity` 请求唤醒显示器。如果待机命令在开盖后才返回，应用会再请求唤醒一次。屏幕亮度和自动调节始终由 macOS 管理。升级时保留两个屏幕开关的偏好，并丢弃旧版保存的待恢复亮度值。
 
-强制结束进程可能使系统休眠设置或亮度暂时保留在会话状态。应用会在更改前保存恢复值，下次启动时尝试恢复。
+强制结束进程可能使系统休眠设置暂时保留在会话状态。应用会在更改前保存这项设置的原值，下次启动时尝试恢复。
 
 ## 构建和测试
 

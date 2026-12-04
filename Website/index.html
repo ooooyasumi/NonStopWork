@@ -51,7 +51,7 @@
       </div>
       <div class="frame hero-caption">
         <p class="purpose">合上 Mac，工作 Agent 和其他后台任务照常运行。</p>
-        <a class="download" href="./downloads/NonStopWork-macOS.dmg?v=10" download>下载 macOS 版</a>
+        <a class="download" href="./downloads/NonStopWork-macOS.dmg?v=11" download>下载 macOS 版</a>
       </div>
     </section>
   </header>
@@ -64,7 +64,7 @@
         <p>右键点按屏幕右上角的 <span class="menu-symbol" role="img" aria-label="无止境的无限符号图标">∞</span>，选中「防止休眠」，就可以合盖等它跑完。想看已经跑了多久，单击同一个图标即可打开设置。</p>
       </div>
       <figure class="menu-shot">
-        <img src="./assets/menu-bar.webp" width="546" height="452" loading="lazy" alt="无止境的 macOS 菜单栏右键菜单。「防止休眠」和「合盖时关闭背光」已勾选，「合盖时熄灭外接屏幕」未勾选。">
+        <img src="./assets/menu-bar.webp?v=11" width="546" height="452" loading="lazy" alt="无止境的菜单栏右键菜单，已勾选「防止休眠」和「合盖时息屏」，外接屏幕选项已关闭。">
       </figure>
       <div class="guide-details">
         <details id="timing">
@@ -75,7 +75,8 @@
         <details id="principle">
           <summary>工作原理</summary>
           <p>开启「防止休眠」时，无止境会先读取系统设置，需要时用 <code>pmset -a disablesleep 1</code> 禁用系统休眠，对电池和接电两种状态都生效。同时运行 <code>caffeinate -i -w PID</code> 防止空闲休眠，<code>PID</code> 是无止境的进程号。</p>
-          <p>合盖关闭背光时，应用将内屏亮度调为零，开盖后恢复原亮度。如果还选了外屏息屏，应用会释放显示器的唤醒请求，再用 <code>pmset displaysleepnow</code> 让显示器待机。Mac 继续运行。</p>
+          <p>「合盖时息屏」使用 <code>pmset displaysleepnow</code> 请求显示器待机。每次合盖最多发出一次，防止系统休眠的设置继续生效。这个命令会作用于所有显示器，接有外屏时，还需要开启「合盖时熄灭外接屏幕」。</p>
+          <p>开盖时，应用会取消尚未发出的待机请求。如果显示器已进入待机，应用会通过 IOKit 向 macOS 发送唤醒请求。屏幕亮度始终由 macOS 管理。</p>
           <p>关闭主开关或正常退出时，应用会结束 <code>caffeinate</code>，还原本次改过的休眠设置。你仍然可以正常关机或重新启动。</p>
           <p class="manuals"><a href="https://github.com/apple-oss-distributions/PowerManagement/blob/main/pmset/pmset.m">Apple 的 pmset 源码</a> · <a href="https://github.com/apple-oss-distributions/PowerManagement/blob/main/caffeinate/caffeinate.8">caffeinate 手册</a></p>
         </details>
@@ -87,16 +88,18 @@
         <h2 id="external-title">合盖时，外接屏幕也能熄灭</h2>
         <p>接上显示器，设置和右键菜单里就会出现「合盖时熄灭外接屏幕」。首次默认关闭，以后记住你的选择。拔掉最后一台外屏，开关就会收起。</p>
         <dl class="display-modes">
-          <dt>只熄内屏</dt>
-          <dd>打开「防止休眠」和「合盖时关闭背光」。合盖后，内屏背光熄灭，外屏继续显示。</dd>
-          <dt>内外屏一起熄灭</dt>
-          <dd>再打开「合盖时熄灭外接屏幕」。合盖后外屏进入待机，Mac 继续运行。开盖后恢复显示。</dd>
-          <dt>交给 macOS</dt>
-          <dd>关闭「防止休眠」，两个屏幕开关都会停用。合盖时，Mac 按原有的系统设置运行。</dd>
+          <dt>单独使用 MacBook</dt>
+          <dd>开启「防止休眠」和「合盖时息屏」。合盖时，应用让内屏待机，后台任务继续运行。开盖时会请求唤醒显示器。</dd>
+          <dt>合盖后继续用外屏</dt>
+          <dd>接上显示器，保留外屏选项的关闭状态。应用会跳过息屏请求，外屏可继续使用。内屏是否熄灭取决于 macOS。</dd>
+          <dt>让所有屏幕待机</dt>
+          <dd>三个开关都开启时，合盖会让内外屏一起待机。开盖后，应用会请求唤醒显示器。</dd>
+          <dt>恢复系统默认行为</dt>
+          <dd>关闭「防止休眠」，两个屏幕选项都会停用。Mac 按原有设置处理合盖。</dd>
         </dl>
       </div>
       <figure class="settings">
-        <img src="./assets/settings.webp?v=10" width="784" height="692" loading="lazy" alt="无止境设置窗口。接入显示器后，在「合盖时关闭背光」下方出现「合盖时熄灭外接屏幕」开关。">
+        <img src="./assets/settings.webp?v=11" width="784" height="692" loading="lazy" alt="无止境设置窗口。接入显示器后，「合盖时息屏」下方出现「合盖时熄灭外接屏幕」开关。">
       </figure>
     </section>
 
@@ -110,7 +113,7 @@
         </details>
       </div>
       <div class="download-footer">
-        <a class="download download-large" href="./downloads/NonStopWork-macOS.dmg?v=10" download aria-describedby="requirements">下载 macOS 版</a>
+        <a class="download download-large" href="./downloads/NonStopWork-macOS.dmg?v=11" download aria-describedby="requirements">下载 macOS 版</a>
         <p id="requirements" class="requirements">macOS 13 或更新版本 · Apple 芯片与 Intel</p>
       </div>
     </section>

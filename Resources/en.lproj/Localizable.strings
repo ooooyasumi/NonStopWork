@@ -1,12 +1,13 @@
 "app.name" = "NonStopWork";
 "setting.awake" = "Keep Mac awake";
 "setting.awakeHelp" = "Keep the Mac awake with the lid closed. Approve the first sleep-setting change once for this account.";
-"setting.dim" = "Dim display when lid closes";
-"setting.dimDetail" = "Restore brightness when the lid opens.";
-"setting.dimHelp" = "While Keep Mac awake is on, set the built-in display to zero brightness when the lid closes.";
+"setting.sleepOnClose" = "Sleep display on lid close";
+"setting.sleepOnCloseDetail" = "Wake the display when the lid opens.";
+"setting.sleepOnCloseHelp" = "When using the MacBook on its own, closing the lid puts the display to sleep. macOS manages brightness.";
 "setting.external" = "Sleep external displays on lid close";
-"setting.externalHelp" = "Applies when “Dim display when lid closes” is also on.";
-"external.sleepError" = "macOS couldn’t put the external displays to sleep.";
+"setting.externalHelp" = "Enable with “Sleep display on lid close” to sleep all displays. When off, external displays stay available and macOS manages the built-in panel.";
+"display.sleepError" = "macOS couldn’t put the displays to sleep.";
+"display.wakeError" = "macOS couldn’t confirm the display wake request. Press a key or click the trackpad to wake the display.";
 "timer.sinceEnabled" = "Since last enabled";
 "timer.lastScreenOff" = "Last screen-off duration";
 "timer.currentScreenOff" = "Screen off for";
@@ -30,7 +31,4 @@
 "power.grantInactive" = "The saved permission is inactive. Ask an administrator to check the NonStopWork rule in sudoers.d.";
 "power.cancelled" = "Authorization was cancelled. Try again to apply the change.";
 "power.helperError" = "The awake process stopped. Turn Keep Mac awake off and back on.";
-"brightness.noLid" = "This option requires a Mac with a lid and built-in display.";
-"brightness.unavailable" = "The built-in display’s brightness is unavailable.";
-"brightness.dimError" = "Waiting for the built-in display to accept the brightness change.";
-"brightness.restoreError" = "Open the lid to restore the saved brightness. Restoration will retry automatically.";
+"display.noLid" = "This option requires a Mac with a lid and built-in display.";

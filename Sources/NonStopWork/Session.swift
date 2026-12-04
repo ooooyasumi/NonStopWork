@@ -6,8 +6,7 @@ final class Session {
 
     private let power: PowerSettings
     private let assertion: IdleAssertion
-    let dimming: LidDimming
-    let external: ExternalDisplaySleep
+    let displays: LidDisplaySleep
     private let defaults: UserDefaults
     private let now: () -> Date
     private(set) var lastEnabledAt: Date?
@@ -19,18 +18,18 @@ final class Session {
     private var preparingToQuit = false
     var onChange: (() -> Void)?
 
-    init(power: PowerSettings, assertion: IdleAssertion, dimming: LidDimming, external: ExternalDisplaySleep,
+    init(power: PowerSettings, assertion: IdleAssertion, displays: LidDisplaySleep,
          defaults: UserDefaults, now: @escaping () -> Date = Date.init) {
         self.power = power
         self.assertion = assertion
-        self.dimming = dimming
-        self.external = external
+        self.displays = displays
         self.defaults = defaults
         self.now = now
         lastEnabledAt = defaults.object(forKey: "lastEnabledAt") as? Date
         assertion.onUnexpectedExit = { [weak self] in self?.replaceLostAssertion() }
-        dimming.onChange = { [weak self] in self?.onChange?() }
-        external.onChange = { [weak self] in self?.onChange?() }
+        // The old panel level is not a power setting. Never replay it on upgrade.
+        defaults.removeObject(forKey: "pendingPanelBrightness")
+        displays.onChange = { [weak self] in self?.onChange?() }
         if recoveryTarget != nil { phase = .needsRecovery }
     }
 
@@ -45,10 +44,10 @@ final class Session {
         case .recovering, .needsRecovery: return false
         }
     }
-    var autoDim: Bool { defaults.bool(forKey: "autoDimOnClose") }
+    var sleepOnClose: Bool { defaults.bool(forKey: "autoDimOnClose") }
     var sleepExternal: Bool { defaults.bool(forKey: "sleepExternalOnClose") }
-    var canToggleDim: Bool { !preparingToQuit && phase == .on && powerSwitchOn && dimming.hasLid }
-    var canToggleExternal: Bool { canToggleDim && external.hasDisplay }
+    var canToggleDisplaySleep: Bool { !preparingToQuit && phase == .on && powerSwitchOn && displays.hasLid }
+    var canToggleExternal: Bool { canToggleDisplaySleep && displays.hasExternalDisplay }
     var secondsSinceEnabled: Int? {
         lastEnabledAt.map { Int(max(0, now().timeIntervalSince($0))) }
     }
@@ -77,16 +76,13 @@ final class Session {
 
     private func updateDisplayPolicy() {
         let awake = phase == .on && powerSwitchOn && !preparingToQuit
-        dimming.setEnabled(awake && autoDim)
-        external.configure(awake: awake, enabled: autoDim && sleepExternal)
+        displays.configure(awake: awake, sleepOnClose: sleepOnClose, includingExternal: sleepExternal)
     }
 
     func recover() async {
         guard phase == .off || phase == .needsRecovery else { return }
-        dimming.setEnabled(false)
         guard let target = recoveryTarget else { return }
         change(.recovering)
-        await dimming.waitUntilSettled()
         do {
             try await ensureSleepDisabled(target)
             await saveRecoveryTarget(nil)
@@ -96,8 +92,8 @@ final class Session {
         }
     }
 
-    func setAutoDim(_ enabled: Bool) {
-        guard canToggleDim, autoDim != enabled else { return }
+    func setSleepOnClose(_ enabled: Bool) {
+        guard canToggleDisplaySleep, sleepOnClose != enabled else { return }
         defaults.set(enabled, forKey: "autoDimOnClose")
         updateDisplayPolicy()
         onChange?()
@@ -168,9 +164,8 @@ final class Session {
     func stop() async -> Bool {
         guard phase == .on else { return phase == .off }
         change(.stopping)
-        // Restoring the panel comes first: re-enabling lid sleep can suspend a closed Mac.
-        await dimming.waitUntilSettled()
-        await external.waitUntilSettled()
+        // Finish any in-flight display request before restoring the native lid sleep policy.
+        await displays.waitUntilSettled()
         // The saved value exists only when this session changed the system setting.
         if let target = recoveryTarget {
             do {
@@ -192,6 +187,7 @@ final class Session {
 
     func prepareToQuit() async -> Bool {
         preparingToQuit = true
+        updateDisplayPolicy()
         defer {
             preparingToQuit = false
             updateDisplayPolicy()
@@ -200,10 +196,8 @@ final class Session {
         await waitForPowerChange()
         if phase == .needsRecovery { await recover() }
         guard await stop() else { return false }
-        dimming.setEnabled(false)
-        await dimming.waitUntilSettled()
-        await external.waitUntilSettled()
-        return !dimming.hasPendingRestore
+        await displays.waitUntilSettled()
+        return true
     }
 
     private func ensureSleepDisabled(_ target: Bool) async throws {
