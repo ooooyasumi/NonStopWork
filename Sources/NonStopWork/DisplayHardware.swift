@@ -44,13 +44,11 @@ final class MacLid: LidSensing {
     }
 }
 
-@MainActor
 protocol PanelBrightness {
     func read() -> Float?
     func write(_ value: Float) -> Bool
 }
 
-@MainActor
 final class BuiltInPanel: PanelBrightness {
     private typealias Get = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     private typealias Set = @convention(c) (CGDirectDisplayID, Float) -> Int32

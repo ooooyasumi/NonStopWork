@@ -32,10 +32,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func refresh() {
-        let description = tr(session.isRunning ? "status.on" : "status.off")
-        item?.button?.image = session.isRunning ? StatusIcon.on : StatusIcon.off
-        item?.button?.toolTip = description
-        item?.button?.setAccessibilityLabel(description)
+        let image = session.isRunning ? StatusIcon.on : StatusIcon.off
+        if let button = item?.button, button.image !== image {
+            let description = tr(session.isRunning ? "status.on" : "status.off")
+            button.image = image
+            button.toolTip = description
+            button.setAccessibilityLabel(description)
+        }
         settings.refresh()
         resumeQuitIfReady()
     }
@@ -55,12 +58,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.autoenablesItems = false
         let power = menu.addItem(withTitle: tr("setting.awake"), action: #selector(SettingsWindow.togglePower), keyEquivalent: "")
         power.target = settings
-        power.state = session.isRunning ? .on : .off
-        power.isEnabled = session.phase == .off || session.phase == .on
+        power.state = session.powerSwitchOn ? .on : .off
+        power.isEnabled = session.canTogglePower
         let dim = menu.addItem(withTitle: tr("setting.dim"), action: #selector(SettingsWindow.toggleDimming), keyEquivalent: "")
         dim.target = settings
         dim.state = session.autoDim ? .on : .off
-        dim.isEnabled = session.phase == .on && session.dimming.hasLid
+        dim.isEnabled = session.canToggleDim
         menu.addItem(.separator())
         addSettingsAndQuit(to: menu)
         return menu
@@ -101,7 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if session.phase == .off && !session.dimming.hasPendingRestore { return .terminateNow }
+        if session.phase == .off && !session.hasPendingPowerRequest &&
+            !session.dimming.hasPendingRestore && !session.dimming.hasPendingWork { return .terminateNow }
         systemAwaitingReply = true
         quitRequested = true
         resumeQuitIfReady()
@@ -109,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func resumeQuitIfReady() {
-        guard quitRequested, !preparingQuit else { return }
+        guard quitRequested, !preparingQuit, !session.hasPendingPowerRequest else { return }
         switch session.phase {
         case .off, .on, .needsRecovery: break
         case .starting, .stopping, .recovering: return

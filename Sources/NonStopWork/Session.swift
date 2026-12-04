@@ -14,6 +14,9 @@ final class Session {
     private var lastHelperRestart: TimeInterval?
     private(set) var phase: Phase = .off
     private(set) var issue: String?
+    private var requestedPower: (enabled: Bool, at: Date)?
+    private var powerChange: Task<Void, Never>?
+    private var preparingToQuit = false
     var onChange: (() -> Void)?
 
     init(power: PowerSettings, assertion: IdleAssertion, dimming: LidDimming,
@@ -30,7 +33,18 @@ final class Session {
     }
 
     var isRunning: Bool { phase == .on || phase == .stopping }
+    var powerSwitchOn: Bool { requestedPower?.enabled ?? (phase == .starting || phase == .on) }
+    var hasPendingPowerRequest: Bool { powerChange != nil }
+    var canTogglePower: Bool {
+        guard !preparingToQuit else { return false }
+        switch phase {
+        case .off, .on: return true
+        case .starting, .stopping: return hasPendingPowerRequest
+        case .recovering, .needsRecovery: return false
+        }
+    }
     var autoDim: Bool { defaults.bool(forKey: "autoDimOnClose") }
+    var canToggleDim: Bool { !preparingToQuit && phase == .on && powerSwitchOn && dimming.hasLid }
     var secondsSinceEnabled: Int? {
         lastEnabledAt.map { Int(max(0, now().timeIntervalSince($0))) }
     }
@@ -39,12 +53,16 @@ final class Session {
     }
 
     private var recoveryTarget: Bool? {
-        get { (defaults.object(forKey: "sleepSettingToRestore") as? NSNumber)?.boolValue }
-        set {
-            defaults.set(newValue, forKey: "sleepSettingToRestore")
-            defaults.synchronize()
-        }
+        (defaults.object(forKey: "sleepSettingToRestore") as? NSNumber)?.boolValue
     }
+
+    private func saveRecoveryTarget(_ target: Bool?) async {
+        guard recoveryTarget != target else { return }
+        defaults.set(target, forKey: "sleepSettingToRestore")
+        await Self.flush(defaults)
+    }
+
+    private nonisolated static func flush(_ store: UserDefaults) async { store.synchronize() }
 
     private func change(_ newPhase: Phase, issue newIssue: String? = nil) {
         phase = newPhase
@@ -57,9 +75,10 @@ final class Session {
         dimming.setEnabled(false)
         guard let target = recoveryTarget else { return }
         change(.recovering)
+        await dimming.waitUntilSettled()
         do {
             try await ensureSleepDisabled(target)
-            recoveryTarget = nil
+            await saveRecoveryTarget(nil)
             change(.off)
         } catch {
             change(.needsRecovery, issue: error.localizedDescription)
@@ -67,36 +86,61 @@ final class Session {
     }
 
     func setAutoDim(_ enabled: Bool) {
-        guard phase == .on, dimming.hasLid else { return }
+        guard canToggleDim, autoDim != enabled else { return }
         defaults.set(enabled, forKey: "autoDimOnClose")
         dimming.setEnabled(enabled)
         onChange?()
     }
 
-    func start() async {
+    func requestPower(_ enabled: Bool) {
+        guard canTogglePower, enabled != powerSwitchOn else { return }
+        requestedPower = (enabled, now())
+        if powerChange == nil {
+            powerChange = Task {
+                while let request = requestedPower, request.enabled != isRunning {
+                    if request.enabled {
+                        await start(clickedAt: request.at)
+                    } else {
+                        await stop()
+                    }
+                    // A failed or cancelled write must not trigger another authorization prompt.
+                    guard isRunning == request.enabled else { break }
+                }
+                requestedPower = nil
+                powerChange = nil
+                onChange?()
+            }
+        }
+        onChange?()
+    }
+
+    func waitForPowerChange() async { await powerChange?.value }
+
+    func start(clickedAt: Date? = nil) async {
         guard phase == .off else { return }
-        let clickedAt = now()
+        let startedAt = clickedAt ?? now()
         change(.starting)
         do {
             originalSleepDisabled = try await power.sleepDisabled()
             // Start the process first so a launch failure cannot leave pmset changed.
             try assertion.start()
             if !originalSleepDisabled {
-                recoveryTarget = false
+                await saveRecoveryTarget(false)
                 try await power.setSleepDisabled(true)
             }
             // The child may have exited while the authorization sheet was open.
             try assertion.start()
             // Count from the click, even if authorization took time. A cancelled
             // or failed attempt must leave the previous successful click intact.
-            defaults.set(clickedAt, forKey: "lastEnabledAt")
-            lastEnabledAt = clickedAt
+            let enabledAt = requestedPower.flatMap { $0.enabled ? $0.at : nil } ?? startedAt
+            defaults.set(enabledAt, forKey: "lastEnabledAt")
+            lastEnabledAt = enabledAt
             lastHelperRestart = nil
             change(.on)
             dimming.setEnabled(autoDim)
         } catch {
             assertion.stop()
-            if let target = recoveryTarget, (try? await power.sleepDisabled()) == target { recoveryTarget = nil }
+            if let target = recoveryTarget, (try? await power.sleepDisabled()) == target { await saveRecoveryTarget(nil) }
             change(recoveryTarget == nil ? .off : .needsRecovery, issue: error.localizedDescription)
         }
     }
@@ -107,19 +151,20 @@ final class Session {
         change(.stopping)
         // Restoring the panel comes first: re-enabling lid sleep can suspend a closed Mac.
         dimming.setEnabled(false)
+        await dimming.waitUntilSettled()
         let target = quitting ? originalSleepDisabled : false
         let previousRecovery = recoveryTarget
         do {
             // An existing override is owned by its original setter. If the app
             // never changed it, quitting should also respect later external edits.
             if !(quitting && originalSleepDisabled), try await power.sleepDisabled() != target {
-                recoveryTarget = target
+                await saveRecoveryTarget(target)
                 try await power.setSleepDisabled(target)
             }
         } catch {
             let current = try? await power.sleepDisabled()
             if current != target {
-                if current != nil { recoveryTarget = previousRecovery }
+                if current != nil { await saveRecoveryTarget(previousRecovery) }
                 change(.on, issue: error.localizedDescription)
                 dimming.setEnabled(autoDim)
                 // The process might have exited during an authorization prompt.
@@ -129,15 +174,22 @@ final class Session {
             // A failure during verification can follow a successful system write.
         }
         assertion.stop()
-        recoveryTarget = nil
+        await saveRecoveryTarget(nil)
         change(.off)
         return true
     }
 
     func prepareToQuit() async -> Bool {
+        preparingToQuit = true
+        defer {
+            preparingToQuit = false
+            onChange?()
+        }
+        await waitForPowerChange()
         if phase == .needsRecovery { await recover() }
         guard await stop(quitting: true) else { return false }
         dimming.setEnabled(false)
+        await dimming.waitUntilSettled()
         return !dimming.hasPendingRestore
     }
 

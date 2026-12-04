@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import Testing
@@ -9,10 +10,12 @@ private final class TestPower: PowerSettings {
     var writes = [Bool]()
     var refuse = false
     var failAfterWrite = false
+    var willWrite: ((Bool) -> Void)?
     var pause = false
     var waiting: CheckedContinuation<Void, Never>?
     func sleepDisabled() async throws -> Bool { disabled }
     func setSleepDisabled(_ value: Bool) async throws {
+        willWrite?(value)
         writes.append(value)
         if pause { await withCheckedContinuation { waiting = $0 } }
         if refuse { throw PowerError.authorizationCancelled }
@@ -41,13 +44,14 @@ final class TestLid: LidSensing {
     }
 }
 
-@MainActor
 private final class TestPanel: PanelBrightness {
     var level: Float? = 0.625
     var writable = true
     var writes = [Float]()
+    var willWrite: ((Float) -> Void)?
     func read() -> Float? { level }
     func write(_ value: Float) -> Bool {
+        willWrite?(value)
         guard writable else { return false }
         writes.append(value)
         level = value
@@ -153,8 +157,10 @@ struct SessionTests {
         await r.session.start()
         r.session.setAutoDim(true)
         r.lid.isClosed = true
+        await r.dimming.waitUntilSettled()
         r.power.refuse = true
         #expect(await !r.session.prepareToQuit())
+        await r.dimming.waitUntilSettled()
         #expect(r.session.phase == .on && r.assertion.running && r.panel.level == 0)
         r.power.refuse = false
         #expect(await r.session.prepareToQuit())
@@ -195,24 +201,100 @@ struct SessionTests {
         #expect(r.assertion.running && r.session.phase == .on)
     }
 
+    @Test func quickPowerClicksKeepTheRequestedPositionAndSerializeWrites() async {
+        let r = Rig()
+        r.power.pause = true
+        r.session.requestPower(true)
+        #expect(r.session.powerSwitchOn)
+        while r.power.waiting == nil { await Task.yield() }
+        r.session.requestPower(false)
+        r.session.requestPower(true)
+        r.session.requestPower(false)
+        #expect(!r.session.powerSwitchOn && r.session.canTogglePower && r.session.phase == .starting)
+        r.power.pause = false
+        r.power.waiting?.resume()
+        await r.session.waitForPowerChange()
+        #expect(r.session.phase == .off && r.power.writes == [true, false] && !r.assertion.running)
+
+        await r.session.start()
+        r.power.pause = true
+        r.power.waiting = nil
+        r.session.requestPower(false)
+        while r.power.waiting == nil { await Task.yield() }
+        r.now += 15
+        r.session.requestPower(true)
+        #expect(r.session.powerSwitchOn && r.session.phase == .stopping)
+        r.now += 4
+        r.power.pause = false
+        r.power.waiting?.resume()
+        await r.session.waitForPowerChange()
+        #expect(r.session.phase == .on && r.session.secondsSinceEnabled == 4)
+        #expect(r.power.writes == [true, false, true, false, true] && r.assertion.running)
+    }
+
+    @Test func nativeSwitchKeepsItsPositionAndWindowHeightDuringWrites() async throws {
+        _ = NSApplication.shared
+        let r = Rig()
+        let screen = ScreenOffTimer(lid: r.lid, defaults: r.defaults, notifications: NotificationCenter(),
+                                    screenIsAsleep: { false })
+        let settings = SettingsWindow(session: r.session, screenTimer: screen)
+        let window = try #require(settings.window)
+        let control = try #require(window.initialFirstResponder as? NSSwitch)
+        r.session.onChange = { [weak settings] in settings?.refresh() }
+        let height = window.frame.height
+        for enabled in [true, false] {
+            r.power.pause = true
+            r.power.waiting = nil
+            control.performClick(nil)
+            while r.session.hasPendingPowerRequest && r.power.waiting == nil { await Task.yield() }
+            let write = try #require(r.power.waiting)
+            #expect(control.state == (enabled ? .on : .off) && control.isEnabled)
+            #expect(window.frame.height == height)
+            write.resume()
+            await r.session.waitForPowerChange()
+            #expect(r.session.isRunning == enabled && window.frame.height == height)
+        }
+    }
+
+    @Test func cancelledToggleReturnsToConfirmedPositionWithoutRetrying() async {
+        let r = Rig()
+        r.power.refuse = true
+        r.session.requestPower(true)
+        await r.session.waitForPowerChange()
+        #expect(!r.session.powerSwitchOn && r.power.writes == [true] && r.session.issue != nil)
+        r.power.refuse = false
+        await r.session.start()
+        r.power.refuse = true
+        r.session.requestPower(false)
+        await r.session.waitForPowerChange()
+        #expect(r.session.powerSwitchOn && r.power.writes == [true, true, false] && r.session.issue != nil)
+    }
+
     @Test func lidEdgesRestoreTheMostRecentOpenLevelOnlyOnce() async {
         let r = Rig()
         r.session.setAutoDim(true)
         #expect(!r.session.autoDim)
         await r.session.start()
         r.session.setAutoDim(true)
+        await r.dimming.waitUntilSettled()
         r.panel.level = 0.37
         r.dimming.reconcile()
+        await r.dimming.waitUntilSettled()
         r.panel.level = 0 // The OS blanked the panel before delivering the close edge.
         r.lid.isClosed = true
         r.dimming.reconcile()
+        await r.dimming.waitUntilSettled()
         r.lid.isClosed = nil
+        await r.dimming.waitUntilSettled()
         #expect(r.panel.writes == [0] && r.dimming.hasPendingRestore)
         r.lid.isClosed = false
+        await r.dimming.waitUntilSettled()
         #expect(r.panel.writes == [0, 0.37] && !r.dimming.hasPendingRestore)
         r.panel.level = 0.81
         r.lid.isClosed = true
+        await r.dimming.waitUntilSettled()
         r.session.setAutoDim(false)
+        await r.dimming.waitUntilSettled()
         #expect(r.panel.writes == [0, 0.37, 0, 0.81])
     }
 
@@ -221,24 +303,29 @@ struct SessionTests {
         await r.session.start()
         r.session.setAutoDim(true)
         r.lid.isClosed = true
+        await r.dimming.waitUntilSettled()
         r.panel.writable = false
         r.session.setAutoDim(false)
+        await r.dimming.waitUntilSettled()
         #expect(r.dimming.hasPendingRestore && r.dimming.issue != nil)
         #expect(await !r.session.prepareToQuit())
         r.panel.writable = true
         r.lid.isClosed = false
+        await r.dimming.waitUntilSettled()
         #expect(r.panel.level == 0.625 && !r.dimming.hasPendingRestore)
         #expect(await r.session.prepareToQuit())
     }
 
-    @Test func savedBrightnessSurvivesRelaunchIncludingAZeroLevel() {
+    @Test func savedBrightnessSurvivesRelaunchIncludingAZeroLevel() async {
         let r = Rig()
         r.panel.level = 0
         r.dimming.setEnabled(true)
         r.lid.isClosed = true
+        await r.dimming.waitUntilSettled()
         #expect(r.dimming.hasPendingRestore)
         let next = LidDimming(lid: TestLid(), panel: r.panel, defaults: r.defaults)
         next.setEnabled(false)
+        await next.waitUntilSettled()
         #expect(!next.hasPendingRestore && r.panel.level == 0)
     }
 
@@ -252,6 +339,41 @@ struct SessionTests {
         r.panel.level = nil
         r.session.setAutoDim(true)
         r.lid.isClosed = true
+        await r.dimming.waitUntilSettled()
         #expect(r.dimming.issue != nil && r.panel.writes.isEmpty)
+    }
+
+    @Test func pendingBrightnessWriteAllowsInputAndRestoresBeforeSystemSleep() async {
+        let r = Rig()
+        await r.session.start()
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        r.panel.willWrite = { value in
+            guard value == 0 else { return }
+            #expect(!Thread.isMainThread)
+            entered.signal()
+            #expect(release.wait(timeout: .now() + 2) == .success)
+        }
+        r.power.willWrite = { [panel = r.panel] disabled in
+            if !disabled { #expect(panel.writes == [0, 0.625]) }
+        }
+        r.session.setAutoDim(true)
+        r.lid.isClosed = true
+        let writing = await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                continuation.resume(returning: entered.wait(timeout: .now() + 2) == .success)
+            }
+        }
+        #expect(writing)
+        r.session.setAutoDim(false)
+        r.session.setAutoDim(true)
+        r.session.setAutoDim(false)
+        r.session.requestPower(false)
+        while r.session.phase == .on && r.session.hasPendingPowerRequest { await Task.yield() }
+        #expect(r.session.phase == .stopping && !r.session.autoDim && !r.session.powerSwitchOn)
+        #expect(r.power.writes == [true])
+        release.signal()
+        await r.session.waitForPowerChange()
+        #expect(r.session.phase == .off && r.panel.level == 0.625 && !r.dimming.hasPendingRestore)
     }
 }

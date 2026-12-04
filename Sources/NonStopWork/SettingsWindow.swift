@@ -10,10 +10,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let status = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: tr("action.retry"), target: nil, action: nil)
     private let powerSwitch = NSSwitch()
+    private let powerProgress = NSProgressIndicator()
     private let dimSwitch = NSSwitch()
     private let dimTitle = NSTextField(labelWithString: tr("setting.dim"))
     private let dimDetail = NSTextField(labelWithString: tr("setting.dimDetail"))
     private var clockTimer: Timer?
+    private var progressDelay: Task<Void, Never>?
     var onClose: (() -> Void)?
     private static let width: CGFloat = 364
     private static let baseHeight: CGFloat = 200
@@ -63,6 +65,16 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         let powerTitle = NSTextField(labelWithString: tr("setting.awake"))
         let upper = row(symbol: "power", title: powerTitle, detail: nil, control: powerSwitch)
+        powerProgress.style = .spinning
+        powerProgress.controlSize = .small
+        powerProgress.isDisplayedWhenStopped = false
+        powerProgress.setAccessibilityLabel(tr("power.updating"))
+        powerProgress.translatesAutoresizingMaskIntoConstraints = false
+        upper.addSubview(powerProgress)
+        NSLayoutConstraint.activate([
+            powerProgress.trailingAnchor.constraint(equalTo: powerSwitch.leadingAnchor, constant: -9),
+            powerProgress.centerYAnchor.constraint(equalTo: powerSwitch.centerYAnchor)
+        ])
         let lower = row(symbol: "macbook", title: dimTitle, detail: dimDetail, control: dimSwitch)
         powerSwitch.target = self
         powerSwitch.action = #selector(togglePower)
@@ -170,31 +182,58 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         clockTimer?.invalidate()
         clockTimer = nil
+        showProgressIfNeeded(false)
         onClose?()
     }
 
     func refresh() {
         let phase = session.phase
-        powerSwitch.state = session.isRunning ? .on : .off
-        powerSwitch.isEnabled = phase == .on || phase == .off
-        dimSwitch.state = session.autoDim ? .on : .off
-        dimSwitch.isEnabled = phase == .on && session.dimming.hasLid
-        dimTitle.textColor = dimSwitch.isEnabled ? .labelColor : .secondaryLabelColor
-        dimSwitch.toolTip = session.dimming.hasLid ? tr("setting.dimHelp") : tr("brightness.noLid")
+        setPosition(of: powerSwitch, on: session.powerSwitchOn)
+        setPosition(of: dimSwitch, on: session.autoDim)
+        if powerSwitch.isEnabled != session.canTogglePower { powerSwitch.isEnabled = session.canTogglePower }
+        if dimSwitch.isEnabled != session.canToggleDim {
+            dimSwitch.isEnabled = session.canToggleDim
+            dimTitle.textColor = dimSwitch.isEnabled ? .labelColor : .secondaryLabelColor
+        }
+        let help = session.dimming.hasLid ? tr("setting.dimHelp") : tr("brightness.noLid")
+        if dimSwitch.toolTip != help { dimSwitch.toolTip = help }
+        showProgressIfNeeded(window?.isVisible == true && (phase == .starting || phase == .stopping))
         refreshTimers()
 
-        let message: String?
-        switch phase {
-        case .starting, .stopping: message = tr("power.updating")
-        case .recovering: message = tr("power.restoring")
-        default: message = session.issue ?? session.dimming.issue
-        }
+        let message = phase == .recovering ? tr("power.restoring") : session.issue ?? session.dimming.issue
+        let hideRetry = phase != .needsRecovery
+        guard status.stringValue != (message ?? "") || status.isHidden != (message == nil)
+                || retry.isHidden != hideRetry else { return }
         status.stringValue = message ?? ""
         status.isHidden = message == nil
         status.textColor = phase == .needsRecovery || session.issue != nil || session.dimming.issue != nil
             ? .systemRed : .secondaryLabelColor
-        retry.isHidden = phase != .needsRecovery
+        retry.isHidden = hideRetry
         resizeForMessage(message)
+    }
+
+    private func setPosition(of control: NSSwitch, on: Bool) {
+        let position: NSControl.StateValue = on ? .on : .off
+        // A clicked NSSwitch is already animating to its new state.
+        guard control.state != position else { return }
+        if window?.isVisible == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            control.animator().state = position
+        } else {
+            control.state = position
+        }
+    }
+
+    private func showProgressIfNeeded(_ busy: Bool) {
+        if busy && progressDelay == nil {
+            progressDelay = Task { [weak self] in
+                do { try await Task.sleep(nanoseconds: 300_000_000) } catch { return }
+                self?.powerProgress.startAnimation(nil)
+            }
+        } else if !busy, let delay = progressDelay {
+            delay.cancel()
+            progressDelay = nil
+            powerProgress.stopAnimation(nil)
+        }
     }
 
     private func resizeForMessage(_ message: String?) {
@@ -217,6 +256,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         for (field, seconds) in [(clock, session.secondsSinceEnabled), (screenClock, screenTimer.seconds)] {
             let time = seconds.map(Session.formatted)
             let text = time ?? "--:--:--"
+            guard field.stringValue != text else { continue }
             if field.stringValue.count != text.count {
                 // Keep every hour digit visible even after a year between enable clicks.
                 let space = (Self.width - 2 * Self.inset - Self.timerGap) / 2 - 5
@@ -231,8 +271,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
 
     private func refreshTimers() {
-        screenCaption.stringValue = tr(screenTimer.isTiming ? "timer.currentScreenOff" : "timer.lastScreenOff")
-        screenClock.setAccessibilityLabel(screenCaption.stringValue)
+        let caption = tr(screenTimer.isTiming ? "timer.currentScreenOff" : "timer.lastScreenOff")
+        if screenCaption.stringValue != caption {
+            screenCaption.stringValue = caption
+            screenClock.setAccessibilityLabel(caption)
+        }
         updateClocks()
         guard window?.isVisible == true, session.lastEnabledAt != nil || screenTimer.isTiming else {
             clockTimer?.invalidate()
@@ -248,12 +291,13 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         clockTimer = timer
     }
 
-    @objc func togglePower() {
-        let wasOn = session.isRunning
-        Task {
-            if wasOn { await session.stop() } else { await session.start() }
-        }
+    @objc func togglePower(_ sender: Any?) {
+        let enabled = (sender as? NSSwitch).map { $0.state == .on } ?? !session.powerSwitchOn
+        session.requestPower(enabled)
     }
-    @objc func toggleDimming() { session.setAutoDim(!session.autoDim) }
+    @objc func toggleDimming(_ sender: Any?) {
+        let enabled = (sender as? NSSwitch).map { $0.state == .on } ?? !session.autoDim
+        session.setAutoDim(enabled)
+    }
     @objc private func retryRecovery() { Task { await session.recover() } }
 }
