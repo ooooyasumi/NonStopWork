@@ -215,13 +215,13 @@ details p { margin: .15rem 0 .55rem; }
   text-align: center;
 }
 .download-large {
-  width: min(100%, 28rem);
-  min-height: 4.75rem;
-  padding: 1rem 2rem;
-  border-radius: 1.1rem;
+  width: min(82%, 21rem);
+  min-height: 3.625rem;
+  padding: .75rem 1.5rem;
+  border-radius: .875rem;
   background: #202123;
   color: #fff;
-  font-size: clamp(1.25rem, 2vw, 1.5rem);
+  font-size: clamp(1.0625rem, 1.5vw, 1.1875rem);
   font-weight: 600;
 }
 .download-large:focus-visible { outline-color: #202123; }
