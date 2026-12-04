@@ -8,7 +8,7 @@ trap 'rm -rf "$stage"' EXIT
 site="$stage/website"
 mkdir -p "$site/assets" "$site/downloads"
 cp Website/index.html Website/site.css "$site/"
-cp Website/assets/macbook-pro-front-2x.jpg Website/assets/settings.webp "$site/assets/"
+cp Website/assets/macbook-pro-front-2x.jpg Website/assets/menu-bar.webp Website/assets/settings.webp "$site/assets/"
 cp Brand/AppIcon.svg "$site/assets/app-icon.svg"
 swift Scripts/make-icon.swift "$site/assets/icon.png" 160
 cp build/NonStopWork-macOS.dmg "$site/downloads/"
