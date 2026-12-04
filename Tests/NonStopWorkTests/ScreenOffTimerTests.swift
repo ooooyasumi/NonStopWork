@@ -9,6 +9,8 @@ private final class ScreenFixture {
     let lid = TestLid()
     let events = NotificationCenter()
     var instant = ContinuousClock.now
+    var wall = Date(timeIntervalSinceReferenceDate: 1000)
+    var kernelSleep: DateInterval?
     var asleep = false
 
     init() { defaults = UserDefaults(suiteName: domain)! }
@@ -17,11 +19,16 @@ private final class ScreenFixture {
     func timer() -> ScreenOffTimer {
         ScreenOffTimer(lid: lid, defaults: defaults, notifications: events,
                        screenIsAsleep: { [unowned self] in self.asleep },
-                       now: { [unowned self] in self.instant })
+                       now: { [unowned self] in self.instant },
+                       wallNow: { [unowned self] in self.wall },
+                       lastSystemSleep: { [unowned self] in self.kernelSleep })
     }
 
     func post(_ name: Notification.Name) { events.post(name: name, object: nil) }
-    func advance(_ seconds: Int) { instant = instant.advanced(by: .seconds(seconds)) }
+    func advance(_ seconds: Int) {
+        instant = instant.advanced(by: .seconds(seconds))
+        wall.addTimeInterval(TimeInterval(seconds))
+    }
 }
 
 @Suite @MainActor
@@ -29,6 +36,7 @@ struct ScreenOffTimerTests {
     @Test func lidTimerRunsWithoutPowerOrDimmingAndFreezesAtOpen() {
         let f = ScreenFixture()
         let timer = f.timer()
+        let enabledAt = f.wall
         #expect(timer.seconds == nil)
         f.lid.isClosed = true
         f.advance(3662)
@@ -41,6 +49,7 @@ struct ScreenOffTimerTests {
         f.advance(7)
         f.lid.isClosed = false
         #expect(timer.seconds == 7)
+        #expect(!timer.interrupted && !timer.interrupted(since: enabledAt))
     }
 
     @Test func desktopDisplaySleepAndWakePreserveCompletedIntervalAcrossLaunches() {
@@ -55,6 +64,7 @@ struct ScreenOffTimerTests {
         f.advance(300)
         f.post(NSWorkspace.screensDidWakeNotification)
         #expect(!timer.isTiming && f.timer().seconds == 9123)
+        #expect(!timer.interrupted)
     }
 
     @Test func overlappingLidAndDisplayEventsCountOneInterval() {
@@ -106,5 +116,62 @@ struct ScreenOffTimerTests {
         f.advance(250)
         f.lid.isClosed = false
         #expect(!timer.isTiming && timer.seconds == 80)
+    }
+
+    @Test func millisecondOfSleepMarksOnlyTheIntervalsThatContainIt() {
+        let f = ScreenFixture()
+        let timer = f.timer()
+        let enabledAt = f.wall
+        f.advance(5)
+        f.lid.isClosed = true
+        f.post(NSWorkspace.willSleepNotification)
+        #expect(!timer.interrupted)
+        f.instant = f.instant.advanced(by: .milliseconds(1))
+        f.wall.addTimeInterval(0.001)
+        f.post(NSWorkspace.didWakeNotification)
+        #expect(timer.isTiming && timer.seconds == 0 && timer.interrupted)
+        #expect(timer.interrupted(since: enabledAt))
+        let wake = f.wall
+        f.lid.isClosed = false
+        #expect(f.timer().interrupted)
+        f.advance(5)
+        f.post(NSWorkspace.didWakeNotification) // Duplicate without another sleep.
+        #expect(!timer.interrupted(since: wake))
+        f.lid.isClosed = true
+        f.advance(4)
+        f.lid.isClosed = false
+        #expect(timer.seconds == 4 && !timer.interrupted && !f.timer().interrupted)
+        #expect(timer.interrupted(since: enabledAt))
+    }
+
+    @Test func delayedSystemWakeUpdatesTheFinishedIntervalOnly() {
+        let f = ScreenFixture()
+        let timer = f.timer()
+        let sleep = f.wall
+        f.post(NSWorkspace.willSleepNotification)
+        f.advance(10)
+        let wake = f.wall
+        f.post(NSWorkspace.screensDidWakeNotification)
+        #expect(!timer.isTiming && !timer.interrupted && timer.seconds == 10)
+        f.advance(4)
+        f.lid.isClosed = true // A new measurement starts before the old wake notification arrives.
+        f.kernelSleep = DateInterval(start: sleep, end: wake)
+        f.post(NSWorkspace.didWakeNotification)
+        #expect(timer.isTiming && !timer.interrupted && !timer.interrupted(since: wake))
+        #expect(f.timer().interrupted) // The saved, completed measurement was corrected.
+    }
+
+    @Test func relaunchChecksSystemHistoryAndKeepsEvidenceIfTheKernelRecordDisappears() {
+        let f = ScreenFixture()
+        let enabledAt = f.wall
+        f.defaults.set(55, forKey: "lastScreenOffSeconds")
+        f.advance(30)
+        f.kernelSleep = DateInterval(start: f.wall, duration: 0.05)
+        f.advance(20)
+        let timer = f.timer()
+        #expect(timer.interrupted(since: enabledAt) && !timer.interrupted(since: f.wall))
+        #expect(timer.seconds == 55 && !timer.interrupted) // Legacy durations have no interval bounds.
+        f.kernelSleep = nil
+        #expect(f.timer().interrupted(since: enabledAt))
     }
 }

@@ -7,6 +7,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let clock = NSTextField(labelWithString: "")
     private let screenCaption = NSTextField(labelWithString: tr("timer.lastScreenOff"))
     private let screenClock = NSTextField(labelWithString: "")
+    private let awakeInterruption = NSTextField(labelWithString: tr("timer.sleepInterruption"))
+    private let screenInterruption = NSTextField(labelWithString: tr("timer.sleepInterruption"))
     private let status = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: tr("action.retry"), target: nil, action: nil)
     private let powerSwitch = NSSwitch()
@@ -22,6 +24,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private static let inset: CGFloat = 22
     private static let timerGap: CGFloat = 16
     private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 26, weight: .medium)
+    private var showsDurations: Bool { session.powerSwitchOn || session.autoDim }
 
     init(session: Session, screenTimer: ScreenOffTimer) {
         self.session = session
@@ -51,6 +54,14 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         guard let root = window?.contentView else { return }
         clock.identifier = .init("elapsed")
         screenClock.identifier = .init("screenOffElapsed")
+        awakeInterruption.identifier = .init("awakeInterruption")
+        screenInterruption.identifier = .init("screenInterruption")
+        for note in [awakeInterruption, screenInterruption] {
+            note.font = .systemFont(ofSize: 11, weight: .medium)
+            note.textColor = .secondaryLabelColor
+            note.isHidden = true
+            note.setAccessibilityElement(false)
+        }
         let sinceEnabled = NSTextField(labelWithString: tr("timer.sinceEnabled"))
         let timers = NSStackView(views: [
             timerColumn(caption: sinceEnabled, value: clock, help: tr("timer.enableHelp")),
@@ -94,7 +105,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         status.maximumNumberOfLines = 0
         status.setAccessibilityRole(.staticText)
 
-        for view in [timers, rule, upper, lower, status, retry] {
+        for view in [timers, awakeInterruption, screenInterruption, rule, upper, lower, status, retry] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
@@ -102,9 +113,13 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             timers.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.inset),
             timers.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.inset),
             timers.topAnchor.constraint(equalTo: root.topAnchor, constant: 15),
+            awakeInterruption.leadingAnchor.constraint(equalTo: clock.leadingAnchor),
+            screenInterruption.leadingAnchor.constraint(equalTo: screenClock.leadingAnchor),
+            awakeInterruption.topAnchor.constraint(equalTo: timers.bottomAnchor),
+            screenInterruption.topAnchor.constraint(equalTo: timers.bottomAnchor),
             rule.leadingAnchor.constraint(equalTo: timers.leadingAnchor),
             rule.trailingAnchor.constraint(equalTo: timers.trailingAnchor),
-            rule.topAnchor.constraint(equalTo: timers.bottomAnchor, constant: 16),
+            rule.topAnchor.constraint(equalTo: timers.bottomAnchor, constant: 18),
             upper.leadingAnchor.constraint(equalTo: rule.leadingAnchor),
             upper.trailingAnchor.constraint(equalTo: rule.trailingAnchor),
             upper.topAnchor.constraint(equalTo: rule.bottomAnchor, constant: 6),
@@ -172,6 +187,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
 
     func present() {
+        screenTimer.refreshSleepHistory()
         NSApp.setActivationPolicy(.regular)
         showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -253,10 +269,19 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
 
     private func updateClocks() {
-        for (field, seconds) in [(clock, session.secondsSinceEnabled), (screenClock, screenTimer.seconds)] {
-            let time = seconds.map(Session.formatted)
+        let show = showsDurations
+        let readings = [
+            (clock, awakeInterruption, session.secondsSinceEnabled, screenTimer.interrupted(since: session.lastEnabledAt)),
+            (screenClock, screenInterruption, screenTimer.seconds, screenTimer.interrupted)
+        ]
+        for (field, note, seconds, hadSleep) in readings {
+            let time = show ? seconds.map(Session.formatted) : nil
+            let hideNote = time == nil || !hadSleep
             let text = time ?? "--:--:--"
-            guard field.stringValue != text else { continue }
+            let spoken = time.map { hideNote ? $0 : "\($0), \(note.stringValue)" }
+                ?? tr(show ? "timer.noRecord" : "status.off")
+            guard field.stringValue != text || note.isHidden != hideNote
+                || (time == nil && field.accessibilityValueDescription() != spoken) else { continue }
             if field.stringValue.count != text.count {
                 // Keep every hour digit visible even after a year between enable clicks.
                 let space = (Self.width - 2 * Self.inset - Self.timerGap) / 2 - 5
@@ -266,7 +291,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             }
             field.stringValue = text
             field.textColor = time == nil ? .secondaryLabelColor : .labelColor
-            field.setAccessibilityValue(time ?? tr("timer.noRecord"))
+            note.isHidden = hideNote
+            field.setAccessibilityValueDescription(spoken)
         }
     }
 
@@ -277,7 +303,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             screenClock.setAccessibilityLabel(caption)
         }
         updateClocks()
-        guard window?.isVisible == true, session.lastEnabledAt != nil || screenTimer.isTiming else {
+        guard showsDurations, window?.isVisible == true, session.lastEnabledAt != nil || screenTimer.isTiming else {
             clockTimer?.invalidate()
             clockTimer = nil
             return

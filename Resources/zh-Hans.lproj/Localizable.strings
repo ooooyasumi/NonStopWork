@@ -10,6 +10,7 @@
 "timer.enableHelp" = "从上一次成功开启防止休眠的点击时刻起算。";
 "timer.screenHelp" = "从合盖或系统熄屏开始，开盖且屏幕亮起后保留时长。";
 "timer.noRecord" = "暂无记录";
+"timer.sleepInterruption" = "曾因休眠中断";
 "status.on" = "无止境 · 防止休眠已开启";
 "status.off" = "无止境 · 防止休眠已关闭";
 "action.settings" = "设置…";

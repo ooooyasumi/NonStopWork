@@ -10,6 +10,7 @@
 "timer.enableHelp" = "Time since the last click that turned on Keep Mac awake.";
 "timer.screenHelp" = "Time from lid close or display sleep until the lid is open and the display is awake.";
 "timer.noRecord" = "No recording yet";
+"timer.sleepInterruption" = "Interrupted by sleep";
 "status.on" = "NonStopWork · Keeping Mac awake";
 "status.off" = "NonStopWork · Off";
 "action.settings" = "Settings…";

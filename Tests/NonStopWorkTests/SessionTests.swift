@@ -270,6 +270,56 @@ struct SessionTests {
         #expect(r.session.powerSwitchOn && r.power.writes == [true, true, false] && r.session.issue != nil)
     }
 
+    @Test func bothSwitchesOffHideTimesAndInterruptionsWithoutErasingTheRecord() async throws {
+        _ = NSApplication.shared
+        let r = Rig()
+        r.defaults.set(Date(timeIntervalSinceReferenceDate: 90), forKey: "lastEnabledAt")
+        r.defaults.set(52, forKey: "lastScreenOffSeconds")
+        var instant = ContinuousClock.now
+        let events = NotificationCenter()
+        let screen = ScreenOffTimer(lid: r.lid, defaults: r.defaults, notifications: events,
+                                    screenIsAsleep: { false }, now: { instant },
+                                    wallNow: { Date(timeIntervalSinceReferenceDate: r.now) },
+                                    lastSystemSleep: { nil })
+        let settings = SettingsWindow(session: r.session, screenTimer: screen)
+        r.session.onChange = { [weak settings] in settings?.refresh() }
+        let root = try #require(settings.window?.contentView)
+        func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+        let fields = descendants(root).compactMap { $0 as? NSTextField }
+        func field(_ id: String) throws -> NSTextField {
+            try #require(fields.first { $0.identifier?.rawValue == id })
+        }
+        let elapsed = try field("elapsed"), dark = try field("screenOffElapsed")
+        let awakeNote = try field("awakeInterruption"), darkNote = try field("screenInterruption")
+        #expect(elapsed.stringValue == "--:--:--" && dark.stringValue == "--:--:--")
+        #expect(awakeNote.isHidden && darkNote.isHidden)
+        await r.session.start()
+        #expect(elapsed.stringValue == "00:00:00" && dark.stringValue == "00:00:52")
+        #expect(awakeNote.isHidden && darkNote.isHidden)
+        r.now += 3
+        events.post(name: NSWorkspace.willSleepNotification, object: nil)
+        instant = instant.advanced(by: .seconds(2))
+        r.now += 2
+        events.post(name: NSWorkspace.didWakeNotification, object: nil)
+        #expect(elapsed.stringValue == "00:00:05" && dark.stringValue == "00:00:02")
+        #expect(!awakeNote.isHidden && !darkNote.isHidden)
+        #expect(elapsed.accessibilityValueDescription()?.contains(awakeNote.stringValue) == true)
+
+        settings.window?.performClose(nil)
+        await r.session.stop()
+        settings.refresh()
+        #expect(elapsed.stringValue == "--:--:--" && dark.stringValue == "--:--:--")
+        #expect(awakeNote.isHidden && darkNote.isHidden && screen.seconds == 2 && screen.interrupted)
+        r.now += 1
+        await r.session.start()
+        #expect(elapsed.stringValue == "00:00:00" && awakeNote.isHidden)
+        #expect(dark.stringValue == "00:00:02" && !darkNote.isHidden)
+        r.session.setAutoDim(true)
+        #expect(!darkNote.isHidden)
+        await r.session.stop()
+        #expect(elapsed.stringValue == "00:00:00" && dark.stringValue == "00:00:02")
+    }
+
     @Test func lidEdgesRestoreTheMostRecentOpenLevelOnlyOnce() async {
         let r = Rig()
         r.session.setAutoDim(true)
