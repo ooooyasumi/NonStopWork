@@ -289,11 +289,12 @@ struct SessionTests {
         #expect(!r.session.hasPendingPowerRequest)
     }
 
-    @Test func bothSwitchesOffHideTimesAndInterruptionsWithoutErasingTheRecord() async throws {
+    @Test func keepAwakeControlsBothTimerReadoutsAndInterruptionNotes() async throws {
         _ = NSApplication.shared
         let r = Rig()
         r.defaults.set(Date(timeIntervalSinceReferenceDate: 90), forKey: "lastEnabledAt")
         r.defaults.set(52, forKey: "lastScreenOffSeconds")
+        r.defaults.set(true, forKey: "autoDimOnClose")
         var instant = ContinuousClock.now
         let events = NotificationCenter()
         let screen = ScreenOffTimer(lid: r.lid, defaults: r.defaults, notifications: events,
@@ -310,6 +311,7 @@ struct SessionTests {
         }
         let elapsed = try field("elapsed"), dark = try field("screenOffElapsed")
         let awakeNote = try field("awakeInterruption"), darkNote = try field("screenInterruption")
+        #expect(!r.session.powerSwitchOn && r.session.autoDim)
         #expect(elapsed.stringValue == "--:--:--" && dark.stringValue == "--:--:--")
         #expect(awakeNote.isHidden && darkNote.isHidden)
         await r.session.start()
@@ -324,6 +326,7 @@ struct SessionTests {
         #expect(!awakeNote.isHidden && !darkNote.isHidden)
         #expect(elapsed.accessibilityValueDescription()?.contains(awakeNote.stringValue) == true)
 
+        r.session.setAutoDim(false)
         settings.window?.performClose(nil)
         await r.session.stop()
         settings.refresh()
@@ -335,8 +338,17 @@ struct SessionTests {
         #expect(dark.stringValue == "00:00:02" && !darkNote.isHidden)
         r.session.setAutoDim(true)
         #expect(!darkNote.isHidden)
-        await r.session.stop()
-        #expect(elapsed.stringValue == "00:00:00" && dark.stringValue == "00:00:02")
+        let power = try #require(settings.window?.initialFirstResponder as? NSSwitch)
+        #expect(power.accessibilityPerformPress())
+        #expect(!r.session.powerSwitchOn && r.session.autoDim)
+        #expect(elapsed.stringValue == "--:--:--" && dark.stringValue == "--:--:--")
+        #expect(awakeNote.isHidden && darkNote.isHidden)
+        await r.session.waitForPowerChange()
+        #expect(r.session.phase == .off && r.session.autoDim)
+        #expect(elapsed.stringValue == "--:--:--" && dark.stringValue == "--:--:--")
+        #expect(elapsed.accessibilityValueDescription() == tr("status.off"))
+        #expect(dark.accessibilityValueDescription() == tr("status.off"))
+        #expect(screen.seconds == 2 && screen.interrupted)
     }
 
     @Test func lidEdgesRestoreTheMostRecentOpenLevelOnlyOnce() async {

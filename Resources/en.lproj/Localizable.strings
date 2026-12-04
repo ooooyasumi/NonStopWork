@@ -1,6 +1,4 @@
 "app.name" = "NonStopWork";
-"state.idle" = "Off";
-"state.awake" = "Keeping awake";
 "setting.awake" = "Keep Mac awake";
 "setting.awakeHelp" = "Keep the Mac awake with the lid closed. Approve the first sleep-setting change once for this account.";
 "setting.dim" = "Dim display when lid closes";

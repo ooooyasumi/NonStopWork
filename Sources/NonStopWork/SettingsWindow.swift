@@ -14,8 +14,6 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let powerSwitch = AwakeSwitch()
     private let powerProgress = NSProgressIndicator()
     private let dimSwitch = AwakeSwitch()
-    private let runningLabel = NSTextField(labelWithString: "")
-    private let runningDot = NSView()
     private let dimTitle = NSTextField(labelWithString: tr("setting.dim"))
     private let dimDetail = NSTextField(labelWithString: tr("setting.dimDetail"))
     private var clockTimer: Timer?
@@ -27,7 +25,6 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private static let panelInset: CGFloat = 15
     private static let timerGap: CGFloat = 26
     private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 26, weight: .medium)
-    private var showsDurations: Bool { session.powerSwitchOn || session.autoDim }
 
     init(session: Session, screenTimer: ScreenOffTimer) {
         self.session = session
@@ -179,11 +176,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             english.textColor = SettingsPalette.secondary
             names.addArrangedSubview(english)
         }
-        runningLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        runningDot.wantsLayer = true
-        runningDot.layer?.cornerRadius = 3
-        runningDot.setAccessibilityElement(false)
-        for view in [icon, names, runningDot, runningLabel] {
+        for view in [icon, names] {
             view.translatesAutoresizingMaskIntoConstraints = false
             header.addSubview(view)
         }
@@ -193,13 +186,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             icon.widthAnchor.constraint(equalToConstant: 48),
             icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
             names.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-            names.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            runningLabel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -5),
-            runningLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor),
-            runningDot.trailingAnchor.constraint(equalTo: runningLabel.leadingAnchor, constant: -6),
-            runningDot.centerYAnchor.constraint(equalTo: runningLabel.centerYAnchor),
-            runningDot.widthAnchor.constraint(equalToConstant: 6),
-            runningDot.heightAnchor.constraint(equalTo: runningDot.widthAnchor)
+            names.centerYAnchor.constraint(equalTo: header.centerYAnchor)
         ])
         return header
     }
@@ -282,12 +269,6 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         }
         powerSwitch.show(on: session.powerSwitchOn)
         dimSwitch.show(on: session.autoDim)
-        let stateText = tr(session.isRunning ? "state.awake" : "state.idle")
-        if runningLabel.stringValue != stateText {
-            runningLabel.stringValue = stateText
-            runningLabel.textColor = session.isRunning ? SettingsPalette.accent : SettingsPalette.secondary
-            runningDot.layer?.backgroundColor = session.isRunning ? SettingsPalette.accent.cgColor : SettingsPalette.muted.cgColor
-        }
         let help = session.dimming.hasLid ? tr("setting.dimHelp") : tr("brightness.noLid")
         if dimSwitch.toolTip != help { dimSwitch.toolTip = help }
         showProgressIfNeeded(window?.isVisible == true && (phase == .starting || phase == .stopping))
@@ -335,7 +316,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
 
     private func updateClocks() {
-        let show = showsDurations
+        let show = session.powerSwitchOn
         let readings = [
             (clock, awakeInterruption, session.secondsSinceEnabled, screenTimer.interrupted(since: session.lastEnabledAt)),
             (screenClock, screenInterruption, screenTimer.seconds, screenTimer.interrupted)
@@ -369,7 +350,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             screenClock.setAccessibilityLabel(caption)
         }
         updateClocks()
-        guard showsDurations, window?.isVisible == true, session.lastEnabledAt != nil || screenTimer.isTiming else {
+        guard session.powerSwitchOn, window?.isVisible == true, session.lastEnabledAt != nil || screenTimer.isTiming else {
             clockTimer?.invalidate()
             clockTimer = nil
             return

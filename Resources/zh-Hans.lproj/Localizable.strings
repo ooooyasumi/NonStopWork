@@ -1,6 +1,4 @@
 "app.name" = "无止境";
-"state.idle" = "未开启";
-"state.awake" = "保持唤醒中";
 "setting.awake" = "防止休眠";
 "setting.awakeHelp" = "保持 Mac 唤醒，合盖后继续运行。当前账户首次更改休眠设置时授权一次即可。";
 "setting.dim" = "合盖时关闭背光";
