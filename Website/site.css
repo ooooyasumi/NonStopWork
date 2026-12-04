@@ -1,0 +1,368 @@
+:root {
+  color-scheme: dark;
+  --background: #0d0d13;
+  --ink: #f4f3f8;
+  --secondary: #bab9c6;
+  --muted: #a09fac;
+  --lavender: #c3bafd;
+  --line: #ffffff1c;
+  --sans:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei",
+    sans-serif;
+  font-family: var(--sans);
+  color: var(--ink);
+  background: var(--background);
+  -webkit-font-smoothing: antialiased;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+p,
+figure,
+dl,
+dd {
+  margin: 0;
+}
+body {
+  min-width: 280px;
+}
+img {
+  display: block;
+  max-width: 100%;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--lavender);
+  outline-offset: 5px;
+}
+.shell {
+  width: min(1200px, calc(100% - clamp(40px, 10vw, 152px)));
+  margin-inline: auto;
+}
+.masthead {
+  position: relative;
+  z-index: 1;
+  border-bottom: 1px solid var(--line);
+}
+.nav,
+.brand,
+.nav-links,
+.footer {
+  display: flex;
+  align-items: center;
+}
+.nav {
+  min-height: 76px;
+  justify-content: space-between;
+}
+.brand {
+  gap: 9px;
+  white-space: nowrap;
+}
+.brand img {
+  width: 41px;
+  height: 41px;
+  margin-left: -4px;
+}
+.brand strong {
+  font-size: 1.12rem;
+  font-weight: 650;
+  letter-spacing: 0.035em;
+}
+.brand span {
+  color: var(--muted);
+  font-size: 0.9rem;
+  letter-spacing: -0.02em;
+}
+.nav-links {
+  gap: 27px;
+  font-size: 0.9rem;
+}
+.feature-link {
+  color: var(--secondary);
+}
+.nav-download {
+  padding: 8px 20px;
+  border: 1px solid #ffffff30;
+  border-radius: 999px;
+}
+.hero {
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--background);
+}
+.hero-inner {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: clamp(484px, 44vw, 610px);
+}
+.hero-copy {
+  position: relative;
+  z-index: 1;
+  width: 46%;
+  padding-block: 46px 58px;
+}
+.platform {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--lavender);
+  font-size: 0.875rem;
+  font-weight: 520;
+  letter-spacing: 0.035em;
+}
+.platform span {
+  font: 1.3rem/1 var(--sans);
+}
+h1 {
+  margin: 20px 0 22px;
+  font-size: clamp(3.4rem, 5.55vw, 5.65rem);
+  font-weight: 660;
+  line-height: 1.12;
+  letter-spacing: -0.065em;
+}
+h1 span[lang="en"] {
+  letter-spacing: -0.055em;
+}
+h1 em {
+  color: var(--lavender);
+  font-style: normal;
+}
+.intro {
+  max-width: 24em;
+  color: var(--secondary);
+  font-size: 1.03rem;
+  line-height: 1.85;
+  text-wrap: pretty;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-top: 29px;
+  padding: 0 29px;
+  border: 1px solid #e0daff;
+  border-radius: 12px;
+  background: #c5bcff;
+  color: #201c34;
+  font-weight: 650;
+}
+.compatibility {
+  margin-top: 13px;
+  color: var(--muted);
+  font-size: 0.81rem;
+}
+.compatibility span {
+  padding-inline: 0.24em;
+}
+.hero-art {
+  position: absolute;
+  z-index: 0;
+  width: 71%;
+  right: -7.5%;
+  top: 50%;
+  transform: translateY(-47%);
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.hero-art img {
+  width: 100%;
+  height: auto;
+  mask-image: radial-gradient(
+    ellipse 78% 56% at 52% 52%,
+    black 53%,
+    transparent 94%
+  );
+}
+.features {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(28px, 7vw, 105px);
+  padding-block: clamp(52px, 6.5vw, 86px);
+  border-top: 1px solid var(--line);
+}
+h2 {
+  font-size: clamp(1.85rem, 3.1vw, 3rem);
+  font-weight: 620;
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+}
+dl {
+  margin-top: 26px;
+}
+dl div + div {
+  margin-top: 21px;
+}
+dt {
+  color: #e5e3f4;
+  font-size: 1.04rem;
+  font-weight: 580;
+}
+dd {
+  max-width: 28em;
+  margin-top: 4px;
+  color: var(--secondary);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+.app-shot {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: clamp(26px, 4.7vw, 62px) clamp(20px, 3vw, 50px);
+  overflow: hidden;
+  border: 1px solid #c1b8ff24;
+  border-radius: 23px;
+  background: radial-gradient(
+    ellipse at 68% 10%,
+    #444058 0,
+    #292632 49%,
+    #1b1a22 100%
+  );
+}
+.app-shot img {
+  width: min(100%, 392px);
+  height: auto;
+  border-radius: 12px;
+  box-shadow:
+    0 18px 48px #0005,
+    0 0 0 1px #b7b1da35;
+}
+.install {
+  border-block: 1px solid var(--line);
+}
+.install details {
+  padding-block: 20px;
+}
+summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--secondary);
+  font-size: 0.96rem;
+}
+summary::marker {
+  color: var(--lavender);
+}
+.install p {
+  max-width: 48em;
+  margin: 13px 0 0;
+  color: var(--secondary);
+  font-size: 1rem;
+  line-height: 1.75;
+}
+.footer {
+  min-height: 85px;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.footer span[lang] {
+  margin-left: 6px;
+}
+@media (hover: hover) {
+  .button:hover {
+    background: #d8d1ff;
+  }
+  .nav-download:hover {
+    background: #ffffff0c;
+    border-color: #c3bafd7d;
+  }
+  .feature-link:hover,
+  summary:hover,
+  .footer a:hover {
+    color: var(--ink);
+  }
+}
+@media (max-width: 760px) {
+  .shell {
+    width: calc(100% - 44px);
+  }
+  .nav {
+    min-height: 65px;
+  }
+  .hero-inner {
+    display: block;
+    min-height: 0;
+  }
+  .hero-copy {
+    width: 100%;
+    padding: 42px 0 0;
+  }
+  h1 {
+    margin: 15px 0 17px;
+    font-size: clamp(3rem, 9vw, 4.1rem);
+  }
+  .intro {
+    max-width: 30em;
+  }
+  .button {
+    margin-top: 21px;
+  }
+  .hero-art {
+    position: relative;
+    width: min(104%, 620px);
+    margin: -2% -2% 3% auto;
+    right: auto;
+    top: auto;
+    transform: none;
+  }
+  .hero-art img {
+    aspect-ratio: 2.25;
+    object-fit: cover;
+    object-position: center 54%;
+  }
+  .features {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 30px;
+    padding-block: 43px;
+  }
+  .app-shot {
+    padding: 27px 21px;
+  }
+}
+@media (max-width: 410px) {
+  .shell {
+    width: calc(100% - 36px);
+  }
+  .nav-links {
+    gap: 14px;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .brand span {
+    font-size: 0.79rem;
+  }
+  .nav-download {
+    padding: 7px 14px;
+  }
+}
+@media (max-width: 345px) {
+  .brand span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+  a {
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease,
+      border-color 0.16s ease;
+  }
+}

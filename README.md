@@ -1,6 +1,6 @@
 # 无止境 · NonStopWork
 
-一款原生 macOS 菜单栏应用，可让 Mac 在合盖时继续工作。支持 macOS 13 及以上版本，提供简体中文和英文界面。
+一款原生 macOS 菜单栏应用，可让 Mac 合盖后继续运行后台的 AI 编程、模型推理和脚本。支持 macOS 13 及以上版本，提供简体中文和英文界面。
 
 ## 使用
 
@@ -44,3 +44,5 @@ open build/NonStopWork.app
 ~~~
 
 构建脚本生成已本地签名的 Apple Silicon 和 Intel 通用应用。测试使用独立偏好域及模拟的电源和显示设备。
+
+运行 `./Scripts/build-site.sh` 会在 `build/website/` 生成产品介绍页，页面内附有本次构建的 macOS 下载包。

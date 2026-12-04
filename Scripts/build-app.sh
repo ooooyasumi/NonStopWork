@@ -16,7 +16,7 @@ done
 /usr/bin/lipo -create "$stage/arm64" "$stage/x86_64" -output "$contents/MacOS/NonStopWork"
 cp Resources/Info.plist "$contents/"
 cp -R Resources/*.lproj "$contents/Resources/"
-swift Scripts/make-icon.swift "$stage/AppIcon.iconset"
+swift Scripts/make-icon.swift Resources/AppIcon.png "$stage/AppIcon.iconset"
 /usr/bin/iconutil -c icns "$stage/AppIcon.iconset" -o "$contents/Resources/AppIcon.icns"
 /usr/bin/codesign --force --sign - --identifier local.nonstopwork.NonStopWork "$app"
 /usr/bin/codesign --verify --strict "$app"

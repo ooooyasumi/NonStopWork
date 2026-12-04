@@ -270,6 +270,25 @@ struct SessionTests {
         #expect(r.session.powerSwitchOn && r.power.writes == [true, true, false] && r.session.issue != nil)
     }
 
+    @Test func accessibleSwitchPressTogglesTheSessionExactlyOnce() async throws {
+        _ = NSApplication.shared
+        let r = Rig()
+        let screen = ScreenOffTimer(lid: r.lid, defaults: r.defaults, notifications: NotificationCenter(),
+                                    screenIsAsleep: { false }, lastSystemSleep: { nil })
+        let settings = SettingsWindow(session: r.session, screenTimer: screen)
+        let power = try #require(settings.window?.initialFirstResponder as? NSSwitch)
+        r.session.onChange = { [weak settings] in settings?.refresh() }
+        #expect(power.accessibilityPerformPress())
+        await r.session.waitForPowerChange()
+        #expect(r.session.isRunning && power.state == .on)
+        #expect(power.accessibilityPerformPress())
+        await r.session.waitForPowerChange()
+        #expect(!r.session.isRunning && power.state == .off && r.power.writes == [true, false])
+        power.isEnabled = false
+        #expect(!power.accessibilityPerformPress())
+        #expect(!r.session.hasPendingPowerRequest)
+    }
+
     @Test func bothSwitchesOffHideTimesAndInterruptionsWithoutErasingTheRecord() async throws {
         _ = NSApplication.shared
         let r = Rig()

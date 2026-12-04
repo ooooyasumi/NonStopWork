@@ -11,18 +11,21 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let screenInterruption = NSTextField(labelWithString: tr("timer.sleepInterruption"))
     private let status = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: tr("action.retry"), target: nil, action: nil)
-    private let powerSwitch = NSSwitch()
+    private let powerSwitch = AwakeSwitch()
     private let powerProgress = NSProgressIndicator()
-    private let dimSwitch = NSSwitch()
+    private let dimSwitch = AwakeSwitch()
+    private let runningLabel = NSTextField(labelWithString: "")
+    private let runningDot = NSView()
     private let dimTitle = NSTextField(labelWithString: tr("setting.dim"))
     private let dimDetail = NSTextField(labelWithString: tr("setting.dimDetail"))
     private var clockTimer: Timer?
     private var progressDelay: Task<Void, Never>?
     var onClose: (() -> Void)?
-    private static let width: CGFloat = 364
-    private static let baseHeight: CGFloat = 200
-    private static let inset: CGFloat = 22
-    private static let timerGap: CGFloat = 16
+    private static let width: CGFloat = 392
+    private static let baseHeight: CGFloat = 270
+    private static let inset: CGFloat = 18
+    private static let panelInset: CGFloat = 15
+    private static let timerGap: CGFloat = 26
     private static let timeFont = NSFont.monospacedDigitSystemFont(ofSize: 26, weight: .medium)
     private var showsDurations: Bool { session.powerSwitchOn || session.autoDim }
 
@@ -35,6 +38,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                               backing: .buffered, defer: false)
         super.init(window: window)
         window.title = tr("app.name")
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = SettingsPalette.canvas
         window.titlebarSeparatorStyle = .none
         window.isReleasedWhenClosed = false
         window.isMovableByWindowBackground = true
@@ -52,13 +59,16 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     private func buildContent() {
         guard let root = window?.contentView else { return }
+        let header = brandHeader()
+        let panel = TimerPanel()
+        panel.setAccessibilityElement(false)
         clock.identifier = .init("elapsed")
         screenClock.identifier = .init("screenOffElapsed")
         awakeInterruption.identifier = .init("awakeInterruption")
         screenInterruption.identifier = .init("screenInterruption")
         for note in [awakeInterruption, screenInterruption] {
             note.font = .systemFont(ofSize: 11, weight: .medium)
-            note.textColor = .secondaryLabelColor
+            note.textColor = SettingsPalette.warning
             note.isHidden = true
             note.setAccessibilityElement(false)
         }
@@ -75,7 +85,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         rule.boxType = .separator
 
         let powerTitle = NSTextField(labelWithString: tr("setting.awake"))
-        let upper = row(symbol: "power", title: powerTitle, detail: nil, control: powerSwitch)
+        let upper = row(symbol: "bolt.fill", title: powerTitle, detail: nil, control: powerSwitch)
         powerProgress.style = .spinning
         powerProgress.controlSize = .small
         powerProgress.isDisplayedWhenStopped = false
@@ -105,29 +115,37 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         status.maximumNumberOfLines = 0
         status.setAccessibilityRole(.staticText)
 
-        for view in [timers, awakeInterruption, screenInterruption, rule, upper, lower, status, retry] {
+        for view in [header, panel, timers, awakeInterruption, screenInterruption, rule, upper, lower, status, retry] {
             view.translatesAutoresizingMaskIntoConstraints = false
             root.addSubview(view)
         }
         NSLayoutConstraint.activate([
-            timers.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.inset),
-            timers.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.inset),
-            timers.topAnchor.constraint(equalTo: root.topAnchor, constant: 15),
+            header.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: Self.inset),
+            header.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -Self.inset),
+            header.topAnchor.constraint(equalTo: root.topAnchor, constant: 1),
+            header.heightAnchor.constraint(equalToConstant: 45),
+            panel.leadingAnchor.constraint(equalTo: header.leadingAnchor),
+            panel.trailingAnchor.constraint(equalTo: header.trailingAnchor),
+            panel.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 12),
+            panel.heightAnchor.constraint(equalToConstant: 84),
+            timers.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: Self.panelInset),
+            timers.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -Self.panelInset),
+            timers.topAnchor.constraint(equalTo: panel.topAnchor, constant: 10),
             awakeInterruption.leadingAnchor.constraint(equalTo: clock.leadingAnchor),
             screenInterruption.leadingAnchor.constraint(equalTo: screenClock.leadingAnchor),
             awakeInterruption.topAnchor.constraint(equalTo: timers.bottomAnchor),
             screenInterruption.topAnchor.constraint(equalTo: timers.bottomAnchor),
-            rule.leadingAnchor.constraint(equalTo: timers.leadingAnchor),
-            rule.trailingAnchor.constraint(equalTo: timers.trailingAnchor),
-            rule.topAnchor.constraint(equalTo: timers.bottomAnchor, constant: 18),
-            upper.leadingAnchor.constraint(equalTo: rule.leadingAnchor),
-            upper.trailingAnchor.constraint(equalTo: rule.trailingAnchor),
-            upper.topAnchor.constraint(equalTo: rule.bottomAnchor, constant: 6),
-            upper.heightAnchor.constraint(equalToConstant: 43),
+            upper.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 4),
+            upper.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -4),
+            upper.topAnchor.constraint(equalTo: panel.bottomAnchor, constant: 10),
+            upper.heightAnchor.constraint(equalToConstant: 45),
+            rule.leadingAnchor.constraint(equalTo: upper.leadingAnchor, constant: 39),
+            rule.trailingAnchor.constraint(equalTo: upper.trailingAnchor),
+            rule.topAnchor.constraint(equalTo: upper.bottomAnchor, constant: 1),
             lower.leadingAnchor.constraint(equalTo: upper.leadingAnchor),
             lower.trailingAnchor.constraint(equalTo: upper.trailingAnchor),
-            lower.topAnchor.constraint(equalTo: upper.bottomAnchor),
-            lower.heightAnchor.constraint(equalToConstant: 48),
+            lower.topAnchor.constraint(equalTo: rule.bottomAnchor, constant: 3),
+            lower.heightAnchor.constraint(equalToConstant: 52),
             status.leadingAnchor.constraint(equalTo: upper.leadingAnchor),
             status.trailingAnchor.constraint(equalTo: upper.trailingAnchor),
             status.topAnchor.constraint(equalTo: lower.bottomAnchor, constant: 8),
@@ -137,9 +155,58 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         window?.initialFirstResponder = powerSwitch
     }
 
+    private func brandHeader() -> NSView {
+        let header = NSView()
+        let icon = NSImageView()
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns") {
+            icon.image = NSImage(contentsOf: url)
+        } else {
+            icon.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+            icon.contentTintColor = SettingsPalette.accent
+        }
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.setAccessibilityElement(false)
+        let name = NSTextField(labelWithString: tr("app.name"))
+        name.font = .systemFont(ofSize: 21, weight: .semibold)
+        name.textColor = SettingsPalette.text
+        let names = NSStackView(views: [name])
+        names.orientation = .vertical
+        names.alignment = .leading
+        names.spacing = 0
+        if name.stringValue != "NonStopWork" {
+            let english = NSTextField(labelWithString: "NonStopWork")
+            english.font = .systemFont(ofSize: 11, weight: .medium)
+            english.textColor = SettingsPalette.secondary
+            names.addArrangedSubview(english)
+        }
+        runningLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        runningDot.wantsLayer = true
+        runningDot.layer?.cornerRadius = 3
+        runningDot.setAccessibilityElement(false)
+        for view in [icon, names, runningDot, runningLabel] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            header.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            icon.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: -3),
+            icon.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 48),
+            icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
+            names.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
+            names.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            runningLabel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -5),
+            runningLabel.centerYAnchor.constraint(equalTo: header.centerYAnchor),
+            runningDot.trailingAnchor.constraint(equalTo: runningLabel.leadingAnchor, constant: -6),
+            runningDot.centerYAnchor.constraint(equalTo: runningLabel.centerYAnchor),
+            runningDot.widthAnchor.constraint(equalToConstant: 6),
+            runningDot.heightAnchor.constraint(equalTo: runningDot.widthAnchor)
+        ])
+        return header
+    }
+
     private func timerColumn(caption: NSTextField, value: NSTextField, help: String) -> NSStackView {
         caption.font = .systemFont(ofSize: 12, weight: .medium)
-        caption.textColor = .secondaryLabelColor
+        caption.textColor = SettingsPalette.secondary
         value.font = Self.timeFont
         value.setAccessibilityLabel(caption.stringValue)
         value.setAccessibilityHelp(help)
@@ -151,14 +218,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         return column
     }
 
-    private func row(symbol: String, title: NSTextField, detail: NSTextField?, control: NSSwitch) -> NSView {
+    private func row(symbol: String, title: NSTextField, detail: NSTextField?, control: AwakeSwitch) -> NSView {
         let row = NSView()
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         icon.symbolConfiguration = .init(pointSize: 15, weight: .regular)
-        icon.contentTintColor = .secondaryLabelColor
+        icon.contentTintColor = SettingsPalette.accent
         icon.setAccessibilityElement(false)
         title.font = .systemFont(ofSize: 14, weight: .medium)
+        title.textColor = SettingsPalette.text
         let labels = NSStackView()
         labels.orientation = .vertical
         labels.alignment = .leading
@@ -166,7 +234,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         labels.addArrangedSubview(title)
         if let detail {
             detail.font = .systemFont(ofSize: 12)
-            detail.textColor = .secondaryLabelColor
+            detail.textColor = SettingsPalette.secondary
             labels.addArrangedSubview(detail)
         }
         for view in [icon, labels, control] {
@@ -175,13 +243,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         }
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 20),
+            icon.widthAnchor.constraint(equalToConstant: 27),
             icon.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             labels.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
             labels.trailingAnchor.constraint(lessThanOrEqualTo: control.leadingAnchor, constant: -8),
             labels.centerYAnchor.constraint(equalTo: row.centerYAnchor),
             control.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            control.centerYAnchor.constraint(equalTo: row.centerYAnchor)
+            control.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            control.widthAnchor.constraint(equalToConstant: AwakeSwitch.faceSize.width),
+            control.heightAnchor.constraint(equalToConstant: AwakeSwitch.faceSize.height)
         ])
         return row
     }
@@ -204,12 +274,19 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     func refresh() {
         let phase = session.phase
-        setPosition(of: powerSwitch, on: session.powerSwitchOn)
-        setPosition(of: dimSwitch, on: session.autoDim)
         if powerSwitch.isEnabled != session.canTogglePower { powerSwitch.isEnabled = session.canTogglePower }
         if dimSwitch.isEnabled != session.canToggleDim {
             dimSwitch.isEnabled = session.canToggleDim
-            dimTitle.textColor = dimSwitch.isEnabled ? .labelColor : .secondaryLabelColor
+            dimTitle.textColor = dimSwitch.isEnabled ? SettingsPalette.text : SettingsPalette.muted
+            dimDetail.textColor = dimSwitch.isEnabled ? SettingsPalette.secondary : SettingsPalette.muted
+        }
+        powerSwitch.show(on: session.powerSwitchOn)
+        dimSwitch.show(on: session.autoDim)
+        let stateText = tr(session.isRunning ? "state.awake" : "state.idle")
+        if runningLabel.stringValue != stateText {
+            runningLabel.stringValue = stateText
+            runningLabel.textColor = session.isRunning ? SettingsPalette.accent : SettingsPalette.secondary
+            runningDot.layer?.backgroundColor = session.isRunning ? SettingsPalette.accent.cgColor : SettingsPalette.muted.cgColor
         }
         let help = session.dimming.hasLid ? tr("setting.dimHelp") : tr("brightness.noLid")
         if dimSwitch.toolTip != help { dimSwitch.toolTip = help }
@@ -226,17 +303,6 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             ? .systemRed : .secondaryLabelColor
         retry.isHidden = hideRetry
         resizeForMessage(message)
-    }
-
-    private func setPosition(of control: NSSwitch, on: Bool) {
-        let position: NSControl.StateValue = on ? .on : .off
-        // A clicked NSSwitch is already animating to its new state.
-        guard control.state != position else { return }
-        if window?.isVisible == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            control.animator().state = position
-        } else {
-            control.state = position
-        }
     }
 
     private func showProgressIfNeeded(_ busy: Bool) {
@@ -284,13 +350,13 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                 || (time == nil && field.accessibilityValueDescription() != spoken) else { continue }
             if field.stringValue.count != text.count {
                 // Keep every hour digit visible even after a year between enable clicks.
-                let space = (Self.width - 2 * Self.inset - Self.timerGap) / 2 - 5
+                let space = (Self.width - 2 * (Self.inset + Self.panelInset) - Self.timerGap) / 2 - 4
                 let natural = (text as NSString).size(withAttributes: [.font: Self.timeFont]).width
                 let size = floor(Self.timeFont.pointSize * min(1, space / natural))
                 field.font = .monospacedDigitSystemFont(ofSize: size, weight: .medium)
             }
             field.stringValue = text
-            field.textColor = time == nil ? .secondaryLabelColor : .labelColor
+            field.textColor = time == nil ? SettingsPalette.dimDigits : SettingsPalette.digits
             note.isHidden = hideNote
             field.setAccessibilityValueDescription(spoken)
         }
