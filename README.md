@@ -1,0 +1,31 @@
+# 无止境 · NonStopWork
+
+一款原生 macOS 菜单栏应用，可让 Mac 在合盖时继续工作。支持 macOS 13 及以上版本，提供简体中文和英文界面。
+
+## 使用
+
+- 打开应用后，在设置窗口开启「防止休眠」。运行时间从开启成功时开始累计，关闭后保留本次时长，下次开启重新计时。
+- 开启「合盖时关闭背光」，MacBook 合盖后会将内建屏幕的亮度设为零，开盖后恢复合盖前的亮度。应用会记住这个选项。
+- 关闭窗口会收起 Dock 图标。菜单栏的 ∞ 表示正在防止休眠，圆圈中的暂停符号表示已关闭。单击图标打开设置，右键可以切换功能或退出。
+
+## 电源与亮度
+
+开启时，应用确保系统设置为 **pmset -a disablesleep 1**，并运行 **caffeinate -i -d -w PID**。手动关闭主开关会将 **disablesleep** 设为 **0**。直接退出时，应用会撤销本次会话对休眠设置的更改。修改系统设置时由 macOS 请求管理员授权。
+
+**caffeinate** 的系统和显示器防空闲休眠请求都绑定到应用进程。设置窗口隐藏时计时继续，时长使用系统单调时钟计算。[Apple 的 caffeinate 手册](https://github.com/apple-oss-distributions/PowerManagement/blob/main/caffeinate/caffeinate.8)
+
+合盖状态来自 IOKit 的 IOPMrootDomain。应用按 CoreGraphics 的内建显示器标记选择屏幕，通过动态加载的 DisplayServices 读写亮度。这个私有接口的可用性取决于 macOS 和显示器。面板重新上线后会重试待恢复的亮度。[Apple 的 IOPM 定义](https://github.com/apple/darwin-xnu/blob/main/iokit/IOKit/pwr_mgt/IOPM.h) · [DisplayServices 接口用例](https://github.com/nriley/brightness/blob/master/brightness.c)
+
+强制结束进程可能使系统休眠设置或亮度暂时保留在会话状态。应用会在更改前保存恢复值，下次启动时尝试恢复。
+
+## 构建和测试
+
+使用包含 Swift 6 和 Swift Testing 的 Xcode 或 Command Line Tools，在仓库根目录运行以下命令。
+
+~~~sh
+./Scripts/test.sh
+./Scripts/build-app.sh
+open build/NonStopWork.app
+~~~
+
+构建脚本生成已本地签名的 Apple Silicon 和 Intel 通用应用。测试使用独立偏好域及模拟的电源和显示设备。
