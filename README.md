@@ -5,23 +5,29 @@
 # NonStopWork
 
 **Keep your Mac awake with the lid closed.**<br />
-A native macOS menu bar app built for long-running AI coding agents, local model inference, and background scripts.
-
-<p>
-  <a href="./README.md"><img src="https://img.shields.io/badge/Language-English-6E63D6?style=for-the-badge" alt="English" /></a>
-  <a href="./README.zh-CN.md"><img src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-292827?style=for-the-badge" alt="简体中文" /></a>
-</p>
+A native macOS menu bar app built for long-running AI coding agents, local model inference, and background scripts.<br />
+Website: <a href="https://ooooyasumi.com/products/nonstopwork/">ooooyasumi.com/products/nonstopwork</a>
+&nbsp;·&nbsp;
+<a href="https://github.com/ooooyasumi/NonStopWork/releases/latest/download/NonStopWork-macOS.dmg">Download DMG (v1.6.0)</a>
 
 <p>
   <img src="https://img.shields.io/badge/macOS-13.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 13.0+" />
   <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20%7C%20Intel-555555?style=flat-square" alt="Universal Binary" />
   <img src="https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6" />
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.6.0-6E63D6?style=flat-square" alt="Version 1.6.0" /></a>
+  <a href="https://github.com/ooooyasumi/NonStopWork/releases/latest"><img src="https://img.shields.io/badge/Release-v1.6.0-6E63D6?style=flat-square" alt="Release v1.6.0" /></a>
   <a href="https://ooooyasumi.com/products/nonstopwork/"><img src="https://img.shields.io/badge/Website-nonstopwork-292827?style=flat-square" alt="Product Website" /></a>
 </p>
 
 <p>
+  <strong>English</strong>
+  &nbsp;|&nbsp;
+  <a href="./README.zh-CN.md">简体中文</a>
+</p>
+
+<p>
   <a href="https://ooooyasumi.com/products/nonstopwork/">Product Page</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/ooooyasumi/NonStopWork/releases">Releases</a>
   &nbsp;·&nbsp;
   <a href="#features">Features</a>
   &nbsp;·&nbsp;
