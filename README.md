@@ -1,55 +1,119 @@
-# 无止境 · NonStopWork
+<div align="center">
 
-一款原生 macOS 菜单栏应用，可让 Mac 合盖后继续运行后台的 AI 编程、模型推理和脚本。支持 macOS 13 及以上版本，提供简体中文和英文界面。
+<img src="./Brand/AppIcon.svg" alt="NonStopWork App Icon" width="96" height="96" />
 
-## 使用
+# NonStopWork
 
-- 「距上次开启」从最近一次成功开启「防止休眠」的点击时刻起算。关掉开关或重启应用后继续累计，下次成功开启时重新计时。
-- 「本次熄屏时长」从合盖或系统熄屏开始。开盖且屏幕亮起后，窗口保留这一次完整的熄屏时长。
-- 两项时长各自显示小时、分钟、秒。哪一段时间内发生过系统休眠，对应的时长下方就会显示「曾因休眠中断」。关闭「防止休眠」后，两项时长立即显示为 `--:--:--`，已有记录会保留。
-- 单独使用 MacBook 时，开启「防止休眠」和「合盖时息屏」，合盖会请求内屏待机，开盖会请求唤醒。亮度由 macOS 管理。
-- 接入外接屏幕后，设置和右键菜单会出现「合盖时熄灭外接屏幕」。首次默认关闭，以后记住选择。关闭时，应用跳过整组显示器的待机请求，内屏由 macOS 处理。三个开关都开启时，合盖会让内外屏一起待机。关闭「防止休眠」后，两个屏幕选项一起停用。
-- 关闭窗口会收起 Dock 图标。菜单栏的 ∞ 表示正在防止休眠，带斜杠的 ∞ 表示已关闭。单击图标打开设置，右键可以切换功能或退出。
+**Keep your Mac awake with the lid closed.**<br />
+A native macOS menu bar app built for long-running AI coding agents, local model inference, and background scripts.
 
-## 系统休眠与显示器待机
+<p>
+  <a href="./README.md"><img src="https://img.shields.io/badge/Language-English-6E63D6?style=for-the-badge" alt="English" /></a>
+  <a href="./README.zh-CN.md"><img src="https://img.shields.io/badge/%E8%AF%AD%E8%A8%80-%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-292827?style=for-the-badge" alt="简体中文" /></a>
+</p>
 
-开启时，应用确保系统设置为 **pmset -a disablesleep 1**，并运行 **caffeinate -i -w PID**。关闭主开关或退出时，应用只撤销本次会话对休眠设置的更改。
+<p>
+  <img src="https://img.shields.io/badge/macOS-13.0%2B-000000?style=flat-square&logo=apple&logoColor=white" alt="macOS 13.0+" />
+  <img src="https://img.shields.io/badge/Arch-Apple%20Silicon%20%7C%20Intel-555555?style=flat-square" alt="Universal Binary" />
+  <img src="https://img.shields.io/badge/Swift-6-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6" />
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/Version-1.6.0-6E63D6?style=flat-square" alt="Version 1.6.0" /></a>
+  <a href="https://ooooyasumi.com/products/nonstopwork/"><img src="https://img.shields.io/badge/Website-nonstopwork-292827?style=flat-square" alt="Product Website" /></a>
+</p>
 
-首次需要写入休眠设置时，macOS 会请求一次管理员授权。应用会为当前账户安装一条 sudoers 规则，只允许免密执行两条带固定参数的命令。此后切换、退出、重新打开应用及重启 Mac 都可复用授权。同一账户下的其他程序也可以调用这两条命令。
+<p>
+  <a href="https://ooooyasumi.com/products/nonstopwork/">Product Page</a>
+  &nbsp;·&nbsp;
+  <a href="#features">Features</a>
+  &nbsp;·&nbsp;
+  <a href="#how-it-works">How It Works</a>
+  &nbsp;·&nbsp;
+  <a href="#build-and-test">Build &amp; Test</a>
+  &nbsp;·&nbsp;
+  <a href="./CHANGELOG.md">Changelog</a>
+</p>
 
-~~~sh
+</div>
+
+---
+
+## Preview
+
+<table>
+  <tr>
+    <td align="center" width="58%">
+      <img src="./Website/assets/settings.webp" alt="NonStopWork Settings Window" width="420" />
+      <br />
+      <sub>Settings Window &amp; Live Timers</sub>
+    </td>
+    <td align="center" width="42%">
+      <img src="./Website/assets/menu-bar.webp" alt="NonStopWork Menu Bar" width="280" />
+      <br />
+      <sub>Menu Bar Controls</sub>
+    </td>
+  </tr>
+</table>
+
+## Features
+
+- **Closed-lid awake mode** — Prevents system sleep when you close your MacBook lid so AI agents, local models, builds, and scripts keep running uninterrupted.
+- **Native display standby** — Automatically puts the built-in display (and optionally external displays) to sleep when the lid closes, and wakes them when you open it.
+- **Live session & screen-off timers** — Tracks both **Since last enabled** and **Last screen-off duration** (`HH:MM:SS`), and flags **Interrupted by sleep** if macOS ever went to sleep during that interval.
+- **One-time scoped authorization** — Installs a tightly restricted `sudoers.d` rule for only two fixed `pmset` commands, so you never have to enter your password again across toggles or reboots.
+- **Lightweight menu bar citizen** — Lives quietly in the menu bar (`∞` when active, slashed `∞` when off), hides its Dock icon when the window is closed, and supports both **English** and **Simplified Chinese**.
+- **Universal binary** — Native Swift app compiled for both Apple Silicon and Intel Macs running macOS 13 or later.
+
+## Usage
+
+- **Since last enabled** starts counting from the last time **Keep Mac awake** was successfully turned on. The timestamp persists across toggles or app restarts and resets on the next successful enable.
+- **Screen off for / Last screen-off duration** starts when the lid closes or the display sleeps, and keeps the completed duration after the lid opens and the display wakes.
+- Both timers display hours, minutes, and seconds. If system sleep occurred during either period, **Interrupted by sleep** appears underneath the affected timer. Turning **Keep Mac awake** off immediately displays `--:--:--` while preserving stored records.
+- **MacBook only**: With **Keep Mac awake** and **Sleep display on lid close** enabled, closing the lid requests built-in display standby and opening the lid requests wake. Brightness remains managed by macOS.
+- **With external displays**: Connecting an external display reveals **Sleep external displays on lid close** in both the settings window and right-click menu (off by default on first use, remembered afterward). When off, display standby is skipped so external monitors stay active while macOS handles the built-in panel. When all three toggles are on, closing the lid sleeps both built-in and external displays. Turning **Keep Mac awake** off disables both display toggles.
+- **Menu bar & window**: Closing the window hides the Dock icon. Left-click the menu bar icon (`∞`) to open Settings; right-click to toggle features or quit.
+
+## How It Works
+
+### System Sleep & Authorization
+
+When enabled, NonStopWork ensures the system setting `pmset -a disablesleep 1` is active and runs `caffeinate -i -w <PID>`. When turned off or quit, it only reverts the sleep setting change made by the current session.
+
+The first time a sleep-setting change is needed, macOS prompts once for administrator approval. NonStopWork installs a per-user rule in `sudoers.d` allowing passwordless execution of only these two fixed commands (reused across toggles, relaunches, and restarts; note that other processes under the same user account can also invoke these two commands):
+
+```sh
 /usr/bin/pmset -a disablesleep 0
 /usr/bin/pmset -a disablesleep 1
-~~~
+```
 
-授权文件独立于应用，删除应用后仍会保留。如需撤销，退出应用后在终端运行以下命令。
+The authorization file is independent of the app bundle and remains if you delete the app. To revoke it, quit NonStopWork and run:
 
-~~~sh
+```sh
 sudo /bin/rm "/private/etc/sudoers.d/nonstopwork-$(/usr/bin/id -u)"
-~~~
+```
 
-合盖状态来自 IOKit 的 IOPMrootDomain。合盖稳定后，应用通过 CoreGraphics 再次检查在线显示器。符合所选条件时，它释放防止显示器空闲休眠的断言，并用 `pmset displaysleepnow` 向系统请求一次显示器待机。`caffeinate -i` 和系统防休眠设置继续生效。同一次合盖中，手动唤醒显示器后可以继续使用。[Apple 的 pmset 手册](https://github.com/apple-oss-distributions/PowerManagement/blob/main/pmset/pmset.1)
+If the process is force-quit, the previous sleep setting may temporarily remain in the session state; NonStopWork saves the original value beforehand and attempts to restore it on the next launch.
 
-开盖会取消排队中的待机请求。已经提交时，应用通过 `IOPMAssertionDeclareUserActivity` 请求唤醒显示器。如果待机命令在开盖后才返回，应用会再请求唤醒一次。屏幕亮度和自动调节始终由 macOS 管理。升级时保留两个屏幕开关的偏好，并丢弃旧版保存的待恢复亮度值。
+### Display Standby on Lid Close
 
-强制结束进程可能使系统休眠设置暂时保留在会话状态。应用会在更改前保存这项设置的原值，下次启动时尝试恢复。
+Lid state is monitored through IOKit (`IOPMrootDomain`). Once lid closure stabilizes, NonStopWork inspects online displays via CoreGraphics. When the selected conditions match, it releases display-idle assertions and invokes `pmset displaysleepnow` to request native display standby while keeping `caffeinate -i` and `disablesleep 1` active. Manually waking the display during the same lid-closed session continues to work normally. (See [Apple's `pmset` manual](https://github.com/apple-oss-distributions/PowerManagement/blob/main/pmset/pmset.1).)
 
-## 构建和测试
+Opening the lid cancels any queued standby request. If standby was already submitted, NonStopWork calls `IOPMAssertionDeclareUserActivity` to wake the display (and retries once if the standby command returns after the lid opens). Display brightness and auto-brightness are always managed by macOS.
 
-使用包含 Swift 6 和 Swift Testing 的 Xcode 或 Command Line Tools，在仓库根目录运行以下命令。
+## Build and Test
 
-~~~sh
+Requires Xcode or Command Line Tools with Swift 6 and Swift Testing. From the repository root:
+
+```sh
 ./Scripts/test.sh
 ./Scripts/build-app.sh
 open build/NonStopWork.app
-~~~
+```
 
-构建脚本生成已本地签名的 Apple Silicon 和 Intel 通用应用。测试使用独立偏好域及模拟的电源和显示设备。
+- **Universal `.app` build**: `./Scripts/build-app.sh` produces a locally signed Apple Silicon + Intel universal app. Tests run against an isolated defaults domain with mocked power and display hardware.
+- **DMG installer**: `./Scripts/build-dmg.sh` builds a drag-to-install `build/NonStopWork-macOS.dmg` (first run requires Python 3.10+ and network access to install packaging tools into `build/dmg-tools/`).
+- **Product website**: `./Scripts/build-site.sh` generates the product page in `build/website/` linked to the built DMG. Running `python3 Scripts/build-cos-site.py` generates COS-ready static assets in `build/website-cos/public/` along with `cos-objects.json` (paths and SHA-256 checksums) for [ooooyasumi.com/products/nonstopwork/](https://ooooyasumi.com/products/nonstopwork/).
 
-运行 `./Scripts/build-dmg.sh` 可生成带拖拽安装窗口的 `build/NonStopWork-macOS.dmg`。首次打包需要 Python 3.10 或更高版本及网络连接，打包工具会安装在项目的 `build/dmg-tools/` 中。
+> The MacBook Pro hero photograph on the product page originates from Apple's 2880 × 1520 product showcase image ([source](https://www.apple.com.cn/v/macbook-pro/liquid-retina-xdr-display/az/images/overview/product-viewer/pv-hero_endframe__gj2vkb4k0y6a_large_2x.jpg)), cropped via CSS mask while retaining the original JPG in the repository.
 
-运行 `./Scripts/build-site.sh` 会在 `build/website/` 生成产品介绍页，两个下载按钮都指向本次构建的 DMG。
+## Changelog
 
-主站产品页位于 [ooooyasumi.com/products/nonstopwork/](https://ooooyasumi.com/products/nonstopwork/)。运行 `python3 Scripts/build-cos-site.py` 可从已构建的网站生成 `build/website-cos/public/` 中的 HTML 和 CSS。相邻的 `cos-objects.json` 列出本版安装包、网页图片、COS 对象路径及 SHA-256。
-
-首页的 MacBook Pro 来自 Apple 产品展示的 2880 × 1520 原图。页面用遮罩裁出机身，仓库中的 JPG 保留下载时的原始像素。[Apple 原图](https://www.apple.com.cn/v/macbook-pro/liquid-retina-xdr-display/az/images/overview/product-viewer/pv-hero_endframe__gj2vkb4k0y6a_large_2x.jpg)
+See [CHANGELOG.md](./CHANGELOG.md) for the full release history ([简体中文更新日志](./CHANGELOG.zh-CN.md)).
